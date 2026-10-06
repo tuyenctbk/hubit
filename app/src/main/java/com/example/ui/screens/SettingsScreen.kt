@@ -128,10 +128,7 @@ fun SettingsScreen(viewModel: HubitViewModel) {
                     Text(stringResource(R.string.settings_storage_quick_select), color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                         val defaultHubitPath = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Hubit").absolutePath
                         val publicDownloadsPath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath
 
@@ -139,51 +136,107 @@ fun SettingsScreen(viewModel: HubitViewModel) {
                         val publicDownloadLabel = stringResource(R.string.settings_storage_public_download)
                         val usbDriveLabel = stringResource(R.string.settings_storage_usb_drive)
 
-                        StorageOptionButton(
-                            name = internalHubitLabel,
-                            path = defaultHubitPath,
-                            isSelected = settings.customStoragePath == defaultHubitPath,
-                            onClick = {
-                                viewModel.updateSettings(
-                                    settings.copy(
-                                        storageLocationName = "$internalHubitLabel (/Download/Hubit)",
-                                        customStoragePath = defaultHubitPath
-                                    )
+                        if (maxWidth < 550.dp) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                StorageOptionButton(
+                                    name = internalHubitLabel,
+                                    path = defaultHubitPath,
+                                    isSelected = settings.customStoragePath == defaultHubitPath,
+                                    onClick = {
+                                        viewModel.updateSettings(
+                                            settings.copy(
+                                                storageLocationName = "$internalHubitLabel (/Download/Hubit)",
+                                                customStoragePath = defaultHubitPath
+                                            )
+                                        )
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
                                 )
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
 
-                        StorageOptionButton(
-                            name = publicDownloadLabel,
-                            path = publicDownloadsPath,
-                            isSelected = settings.customStoragePath == publicDownloadsPath,
-                            onClick = {
-                                viewModel.updateSettings(
-                                    settings.copy(
-                                        storageLocationName = "$publicDownloadLabel (/storage/emulated/0/Download)",
-                                        customStoragePath = publicDownloadsPath
-                                    )
+                                StorageOptionButton(
+                                    name = publicDownloadLabel,
+                                    path = publicDownloadsPath,
+                                    isSelected = settings.customStoragePath == publicDownloadsPath,
+                                    onClick = {
+                                        viewModel.updateSettings(
+                                            settings.copy(
+                                                storageLocationName = "$publicDownloadLabel (/storage/emulated/0/Download)",
+                                                customStoragePath = publicDownloadsPath
+                                            )
+                                        )
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
                                 )
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
 
-                        // USB option
-                        StorageOptionButton(
-                            name = usbDriveLabel,
-                            path = "/storage/usbdrive",
-                            isSelected = settings.customStoragePath.contains("usb", ignoreCase = true),
-                            onClick = {
-                                viewModel.updateSettings(
-                                    settings.copy(
-                                        storageLocationName = "$usbDriveLabel (/storage/usbdrive/Hubit)",
-                                        customStoragePath = "/storage/usbdrive/Hubit"
-                                    )
+                                StorageOptionButton(
+                                    name = usbDriveLabel,
+                                    path = "/storage/usbdrive",
+                                    isSelected = settings.customStoragePath.contains("usb", ignoreCase = true),
+                                    onClick = {
+                                        viewModel.updateSettings(
+                                            settings.copy(
+                                                storageLocationName = "$usbDriveLabel (/storage/usbdrive/Hubit)",
+                                                customStoragePath = "/storage/usbdrive/Hubit"
+                                            )
+                                        )
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
                                 )
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                StorageOptionButton(
+                                    name = internalHubitLabel,
+                                    path = defaultHubitPath,
+                                    isSelected = settings.customStoragePath == defaultHubitPath,
+                                    onClick = {
+                                        viewModel.updateSettings(
+                                            settings.copy(
+                                                storageLocationName = "$internalHubitLabel (/Download/Hubit)",
+                                                customStoragePath = defaultHubitPath
+                                            )
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+
+                                StorageOptionButton(
+                                    name = publicDownloadLabel,
+                                    path = publicDownloadsPath,
+                                    isSelected = settings.customStoragePath == publicDownloadsPath,
+                                    onClick = {
+                                        viewModel.updateSettings(
+                                            settings.copy(
+                                                storageLocationName = "$publicDownloadLabel (/storage/emulated/0/Download)",
+                                                customStoragePath = publicDownloadsPath
+                                            )
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+
+                                StorageOptionButton(
+                                    name = usbDriveLabel,
+                                    path = "/storage/usbdrive",
+                                    isSelected = settings.customStoragePath.contains("usb", ignoreCase = true),
+                                    onClick = {
+                                        viewModel.updateSettings(
+                                            settings.copy(
+                                                storageLocationName = "$usbDriveLabel (/storage/usbdrive/Hubit)",
+                                                customStoragePath = "/storage/usbdrive/Hubit"
+                                            )
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
@@ -228,39 +281,45 @@ fun SettingsScreen(viewModel: HubitViewModel) {
                         Text(stringResource(R.string.settings_schedule_frequency_label), color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        Row(
+                        val scheduleStartup = stringResource(R.string.settings_schedule_startup)
+                        val scheduleHours6 = stringResource(R.string.settings_schedule_hours_6)
+                        val scheduleHours12 = stringResource(R.string.settings_schedule_hours_12)
+                        val scheduleDaily = stringResource(R.string.settings_schedule_daily)
+                        val scheduleRam85 = stringResource(R.string.settings_schedule_ram_85)
+
+                        val schedules = listOf(
+                            "STARTUP" to scheduleStartup,
+                            "HOURS_6" to scheduleHours6,
+                            "HOURS_12" to scheduleHours12,
+                            "DAILY" to scheduleDaily,
+                            "RAM_85" to scheduleRam85
+                        )
+
+                        androidx.compose.foundation.lazy.LazyRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            val schedules = listOf(
-                                "STARTUP" to stringResource(R.string.settings_schedule_startup),
-                                "HOURS_6" to stringResource(R.string.settings_schedule_hours_6),
-                                "HOURS_12" to stringResource(R.string.settings_schedule_hours_12),
-                                "DAILY" to stringResource(R.string.settings_schedule_daily),
-                                "RAM_85" to stringResource(R.string.settings_schedule_ram_85)
-                            )
-
-                            schedules.forEach { (code, label) ->
+                            items(schedules.size) { index ->
+                                val (code, label) = schedules[index]
                                 val isSelected = settings.autoOptimizeSchedule == code
                                 Surface(
                                     onClick = { viewModel.updateSettings(settings.copy(autoOptimizeSchedule = code)) },
                                     shape = RoundedCornerShape(8.dp),
                                     color = if (isSelected) EmeraldTertiary else DarkCard,
                                     modifier = Modifier
-                                        .weight(1f)
                                         .dpadFocusable(
                                             shape = RoundedCornerShape(8.dp),
                                             onClick = { viewModel.updateSettings(settings.copy(autoOptimizeSchedule = code)) }
                                         )
                                 ) {
                                     Box(
-                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 14.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = label,
                                             color = if (isSelected) Color.White else TextPrimary,
-                                            fontSize = 11.sp,
+                                            fontSize = 12.sp,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                         )
                                     }

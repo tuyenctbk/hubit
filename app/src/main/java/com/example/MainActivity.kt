@@ -9,16 +9,20 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.AnimatedContent
@@ -124,9 +128,6 @@ fun HubitAppContent(viewModel: HubitViewModel) {
     val activeVideo by viewModel.activeVideoToPlay.collectAsState()
     val toastMessage by viewModel.toastMessage.collectAsState()
 
-    val configuration = LocalConfiguration.current
-    val isWideScreen = configuration.screenWidthDp >= 600
-
     val snackbarHostState = remember { SnackbarHostState() }
     var showExitDialog by remember { mutableStateOf(false) }
 
@@ -156,117 +157,132 @@ fun HubitAppContent(viewModel: HubitViewModel) {
         NavigationTab(5, stringResource(R.string.nav_settings), Icons.Default.Settings)
     )
 
-    Scaffold(
-        containerColor = DarkBackground,
-        bottomBar = {
-            if (!isWideScreen) {
-                NavigationBar(
-                    containerColor = DarkSurface,
-                    contentColor = TextPrimary
-                ) {
-                    tabs.forEach { tab ->
-                        NavigationBarItem(
-                            selected = selectedTab == tab.index,
-                            onClick = { viewModel.selectTab(tab.index) },
-                            icon = { Icon(tab.icon, contentDescription = tab.title) },
-                            label = { Text(tab.title, fontSize = 10.sp, fontWeight = FontWeight.Bold) },
-                            modifier = Modifier.dpadFocusable(
-                                shape = RoundedCornerShape(16.dp),
-                                onClick = { viewModel.selectTab(tab.index) }
-                            ),
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Color.Black,
-                                selectedTextColor = CyanPrimary,
-                                indicatorColor = CyanPrimary,
-                                unselectedIconColor = TextSecondary,
-                                unselectedTextColor = TextSecondary
-                            )
-                        )
-                    }
-                }
-            }
-        }
-    ) { innerPadding ->
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            // Navigation Rail for Wide Screens / Android TV
-            if (isWideScreen) {
-                NavigationRail(
-                    containerColor = DarkSurface,
-                    contentColor = TextPrimary,
-                    header = {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(vertical = 16.dp)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = CyanPrimary,
-                                modifier = Modifier.size(44.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text("H!", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text("Hubit!", color = CyanPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-                        }
-                    },
-                    modifier = Modifier.fillMaxHeight()
-                ) {
-                    tabs.forEach { tab ->
-                        NavigationRailItem(
-                            selected = selectedTab == tab.index,
-                            onClick = { viewModel.selectTab(tab.index) },
-                            icon = { Icon(tab.icon, contentDescription = tab.title) },
-                            label = { Text(tab.title, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                            modifier = Modifier.dpadFocusable(
-                                shape = RoundedCornerShape(16.dp),
-                                onClick = { viewModel.selectTab(tab.index) }
-                            ),
-                            colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = Color.Black,
-                                selectedTextColor = CyanPrimary,
-                                indicatorColor = CyanPrimary,
-                                unselectedIconColor = TextSecondary,
-                                unselectedTextColor = TextSecondary
-                            )
-                        )
-                    }
-                }
-            }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWideScreen = maxWidth >= 600.dp
 
-            // Screen Content View with animated tab transitions
-            Box(modifier = Modifier.weight(1f)) {
-                AnimatedContent(
-                    targetState = selectedTab,
-                    transitionSpec = {
-                        if (targetState > initialState) {
-                            (slideInHorizontally { width -> width / 4 } + fadeIn(animationSpec = tween(250))) togetherWith
-                                    (slideOutHorizontally { width -> -width / 4 } + fadeOut(animationSpec = tween(200)))
-                        } else {
-                            (slideInHorizontally { width -> -width / 4 } + fadeIn(animationSpec = tween(250))) togetherWith
-                                    (slideOutHorizontally { width -> width / 4 } + fadeOut(animationSpec = tween(200)))
+        Scaffold(
+            containerColor = DarkBackground,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            bottomBar = {
+                if (!isWideScreen) {
+                    NavigationBar(
+                        containerColor = DarkSurface,
+                        contentColor = TextPrimary
+                    ) {
+                        tabs.forEach { tab ->
+                            NavigationBarItem(
+                                selected = selectedTab == tab.index,
+                                onClick = { viewModel.selectTab(tab.index) },
+                                icon = { Icon(tab.icon, contentDescription = tab.title) },
+                                label = { Text(tab.title, fontSize = 10.sp, fontWeight = FontWeight.Bold) },
+                                modifier = Modifier.dpadFocusable(
+                                    shape = RoundedCornerShape(16.dp),
+                                    onClick = { viewModel.selectTab(tab.index) }
+                                ),
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = Color.Black,
+                                    selectedTextColor = CyanPrimary,
+                                    indicatorColor = CyanPrimary,
+                                    unselectedIconColor = TextSecondary,
+                                    unselectedTextColor = TextSecondary
+                                )
+                            )
                         }
-                    },
-                    label = "TabContentAnimation"
-                ) { targetTab ->
-                    when (targetTab) {
-                        0 -> HomeScreen(viewModel, onNavigateTab = { viewModel.selectTab(it) })
-                        1 -> BridgeScreen(viewModel, onOpenUrlInBrowser = { url ->
-                            viewModel.selectTab(2)
-                        })
-                        2 -> FetcherScreen(viewModel)
-                        3 -> HubScreen(viewModel)
-                        4 -> OptimizerScreen(viewModel)
-                        5 -> SettingsScreen(viewModel)
                     }
                 }
             }
-        }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                // Navigation Rail for Wide Screens / Android TV
+                if (isWideScreen) {
+                    NavigationRail(
+                        containerColor = DarkSurface,
+                        contentColor = TextPrimary,
+                        header = {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(vertical = 16.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = CyanPrimary,
+                                    modifier = Modifier.size(44.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("H!", color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text("Hubit!", color = CyanPrimary, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                            }
+                        },
+                        modifier = Modifier.fillMaxHeight()
+                    ) {
+                        tabs.forEach { tab ->
+                            NavigationRailItem(
+                                selected = selectedTab == tab.index,
+                                onClick = { viewModel.selectTab(tab.index) },
+                                icon = { Icon(tab.icon, contentDescription = tab.title) },
+                                label = { Text(tab.title, fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                                modifier = Modifier.dpadFocusable(
+                                    shape = RoundedCornerShape(16.dp),
+                                    onClick = { viewModel.selectTab(tab.index) }
+                                ),
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = Color.Black,
+                                    selectedTextColor = CyanPrimary,
+                                    indicatorColor = CyanPrimary,
+                                    unselectedIconColor = TextSecondary,
+                                    unselectedTextColor = TextSecondary
+                                )
+                            )
+                        }
+                    }
+                }
+
+                // Screen Content View with animated tab transitions & TV wide screen constraint
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 1280.dp)
+                    ) {
+                        AnimatedContent(
+                            targetState = selectedTab,
+                            transitionSpec = {
+                                if (targetState > initialState) {
+                                    (slideInHorizontally { width -> width / 4 } + fadeIn(animationSpec = tween(250))) togetherWith
+                                            (slideOutHorizontally { width -> -width / 4 } + fadeOut(animationSpec = tween(200)))
+                                } else {
+                                    (slideInHorizontally { width -> -width / 4 } + fadeIn(animationSpec = tween(250))) togetherWith
+                                            (slideOutHorizontally { width -> width / 4 } + fadeOut(animationSpec = tween(200)))
+                                }
+                            },
+                            label = "TabContentAnimation"
+                        ) { targetTab ->
+                            when (targetTab) {
+                                0 -> HomeScreen(viewModel, onNavigateTab = { viewModel.selectTab(it) })
+                                1 -> BridgeScreen(viewModel, onOpenUrlInBrowser = { url ->
+                                    viewModel.selectTab(2)
+                                })
+                                2 -> FetcherScreen(viewModel)
+                                3 -> HubScreen(viewModel)
+                                4 -> OptimizerScreen(viewModel)
+                                5 -> SettingsScreen(viewModel)
+                            }
+                        }
+                    }
+                }
+            }
 
         // ExoPlayer Video Dialog Overlay
         activeVideo?.let { (title, pathOrUrl) ->
@@ -347,6 +363,7 @@ fun HubitAppContent(viewModel: HubitViewModel) {
             )
         }
     }
+}
 }
 
 data class NavigationTab(

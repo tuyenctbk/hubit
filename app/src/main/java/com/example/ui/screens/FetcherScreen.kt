@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -231,10 +232,7 @@ fun DownloaderSubScreen(viewModel: HubitViewModel) {
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .height(56.dp)
-                                .dpadFocusable(onClick = {
-                                    viewModel.downloadUrl(inputUrl)
-                                    inputUrl = ""
-                                })
+                                .dpadFocusable(shape = RoundedCornerShape(12.dp))
                         ) {
                             Icon(Icons.Default.RocketLaunch, contentDescription = null, tint = Color.Black)
                             Spacer(modifier = Modifier.width(4.dp))
@@ -552,78 +550,174 @@ fun BrowserSubScreen(viewModel: HubitViewModel) {
             colors = CardDefaults.cardColors(containerColor = DarkSurface),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = { webViewInstance?.goBack() }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
-                    }
-                    IconButton(onClick = { webViewInstance?.goForward() }) {
-                        Icon(Icons.Default.ArrowForward, contentDescription = "Forward", tint = TextPrimary)
-                    }
-                    IconButton(onClick = { webViewInstance?.reload() }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Reload", tint = TextPrimary)
-                    }
-
-                    OutlinedTextField(
-                        value = webUrl,
-                        onValueChange = { webUrl = it },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = CyanPrimary,
-                            unfocusedBorderColor = DarkBorder,
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary
-                        )
-                    )
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Button(
-                        onClick = {
-                            currentUrl = if (!webUrl.startsWith("http")) "https://$webUrl" else webUrl
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary)
-                    ) {
-                        Text(stringResource(R.string.fetcher_btn_go), color = Color.Black, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(bookmarks) { (name, url) ->
-                            FilterChip(
-                                selected = false,
-                                onClick = {
-                                    webUrl = url
-                                    currentUrl = url
-                                },
-                                label = { Text(name, fontSize = 11.sp, color = TextPrimary) },
-                                colors = FilterChipDefaults.filterChipColors(containerColor = DarkBorder)
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val isCompact = maxWidth < 580.dp
+                Column(modifier = Modifier.padding(12.dp)) {
+                    if (isCompact) {
+                        // Compact Mode: Address input on top row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = webUrl,
+                                onValueChange = { webUrl = it },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = CyanPrimary,
+                                    unfocusedBorderColor = DarkBorder,
+                                    focusedTextColor = TextPrimary,
+                                    unfocusedTextColor = TextPrimary
+                                )
                             )
-                        }
-                    }
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Security, contentDescription = null, tint = EmeraldTertiary, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.fetcher_adblocker_title), fontSize = 11.sp, color = EmeraldTertiary, fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Switch(
-                            checked = adBlockerEnabled,
-                            onCheckedChange = { adBlockerEnabled = it },
-                            colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = EmeraldTertiary)
-                        )
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            Button(
+                                onClick = {
+                                    currentUrl = if (!webUrl.startsWith("http")) "https://$webUrl" else webUrl
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(stringResource(R.string.fetcher_btn_go), color = Color.Black, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        // Compact Mode: Navigation actions & AdBlocker row
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { webViewInstance?.goBack() }, modifier = Modifier.size(36.dp)) {
+                                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                                }
+                                IconButton(onClick = { webViewInstance?.goForward() }, modifier = Modifier.size(36.dp)) {
+                                    Icon(Icons.Default.ArrowForward, contentDescription = "Forward", tint = TextPrimary)
+                                }
+                                IconButton(onClick = { webViewInstance?.reload() }, modifier = Modifier.size(36.dp)) {
+                                    Icon(Icons.Default.Refresh, contentDescription = "Reload", tint = TextPrimary)
+                                }
+                            }
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Security, contentDescription = null, tint = EmeraldTertiary, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(stringResource(R.string.fetcher_adblocker_title), fontSize = 11.sp, color = EmeraldTertiary, fontWeight = FontWeight.Bold)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Switch(
+                                    checked = adBlockerEnabled,
+                                    onCheckedChange = { adBlockerEnabled = it },
+                                    colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = EmeraldTertiary)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        // Compact Mode: Bookmarks scroll row
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(bookmarks) { (name, url) ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        webUrl = url
+                                        currentUrl = url
+                                    },
+                                    label = { Text(name, fontSize = 11.sp, color = TextPrimary) },
+                                    colors = FilterChipDefaults.filterChipColors(containerColor = DarkBorder)
+                                )
+                            }
+                        }
+                    } else {
+                        // Wide Mode: All navigation & address controls inline
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconButton(onClick = { webViewInstance?.goBack() }) {
+                                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                            }
+                            IconButton(onClick = { webViewInstance?.goForward() }) {
+                                Icon(Icons.Default.ArrowForward, contentDescription = "Forward", tint = TextPrimary)
+                            }
+                            IconButton(onClick = { webViewInstance?.reload() }) {
+                                Icon(Icons.Default.Refresh, contentDescription = "Reload", tint = TextPrimary)
+                            }
+
+                            OutlinedTextField(
+                                value = webUrl,
+                                onValueChange = { webUrl = it },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = CyanPrimary,
+                                    unfocusedBorderColor = DarkBorder,
+                                    focusedTextColor = TextPrimary,
+                                    unfocusedTextColor = TextPrimary
+                                )
+                            )
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            Button(
+                                onClick = {
+                                    currentUrl = if (!webUrl.startsWith("http")) "https://$webUrl" else webUrl
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary)
+                            ) {
+                                Text(stringResource(R.string.fetcher_btn_go), color = Color.Black, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LazyRow(
+                                modifier = Modifier.weight(1f, fill = false),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(bookmarks) { (name, url) ->
+                                    FilterChip(
+                                        selected = false,
+                                        onClick = {
+                                            webUrl = url
+                                            currentUrl = url
+                                        },
+                                        label = { Text(name, fontSize = 11.sp, color = TextPrimary) },
+                                        colors = FilterChipDefaults.filterChipColors(containerColor = DarkBorder)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(16.dp))
+
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Security, contentDescription = null, tint = EmeraldTertiary, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(stringResource(R.string.fetcher_adblocker_title), fontSize = 11.sp, color = EmeraldTertiary, fontWeight = FontWeight.Bold)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Switch(
+                                    checked = adBlockerEnabled,
+                                    onCheckedChange = { adBlockerEnabled = it },
+                                    colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = EmeraldTertiary)
+                                )
+                            }
+                        }
                     }
                 }
             }

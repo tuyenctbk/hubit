@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -194,32 +195,67 @@ fun HomeScreen(
 
                         Spacer(modifier = Modifier.height(4.dp))
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                        BoxWithConstraints(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
                                 .padding(horizontal = 16.dp, vertical = 12.dp)
                         ) {
-                            Text(
-                                text = webDashboardUrl,
-                                color = CyanPrimary,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 0.5.sp
-                            )
+                            val isCompact = maxWidth < 500.dp
+                            val isSmall = maxWidth < 360.dp
 
-                            Button(
-                                onClick = { onNavigateTab(1) },
-                                colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary),
-                                modifier = Modifier
-                                    .testTag("home_open_qr_button")
-                                    .dpadFocusable()
-                            ) {
-                                Icon(Icons.Default.QrCode, contentDescription = "QR Code Icon", tint = Color.Black)
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.bridge_btn_open), color = Color.Black, fontWeight = FontWeight.Bold)
+                            if (isCompact) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = webDashboardUrl,
+                                        color = CyanPrimary,
+                                        fontSize = if (isSmall) 18.sp else 21.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.5.sp
+                                    )
+                                    Button(
+                                        onClick = { onNavigateTab(1) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("home_open_qr_button")
+                                            .dpadFocusable()
+                                    ) {
+                                        Icon(Icons.Default.QrCode, contentDescription = "QR Code Icon", tint = Color.Black)
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(stringResource(R.string.bridge_btn_open), color = Color.Black, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = webDashboardUrl,
+                                        color = CyanPrimary,
+                                        fontSize = 24.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = 0.5.sp,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Button(
+                                        onClick = { onNavigateTab(1) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary),
+                                        modifier = Modifier
+                                            .testTag("home_open_qr_button")
+                                            .dpadFocusable()
+                                    ) {
+                                        Icon(Icons.Default.QrCode, contentDescription = "QR Code Icon", tint = Color.Black)
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(stringResource(R.string.bridge_btn_open), color = Color.Black, fontWeight = FontWeight.Bold)
+                                    }
+                                }
                             }
                         }
 
@@ -344,94 +380,191 @@ fun HomeScreen(
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    // RAM Card
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { viewModel.boostRam() },
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                        shape = RoundedCornerShape(16.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.Speed, contentDescription = null, tint = CyanPrimary)
-                                Text(stringResource(R.string.system_ram_label), color = TextSecondary, fontSize = 12.sp)
-                            }
-                            Spacer(modifier = Modifier.height(12.dp))
-                            val ramUsed = memoryInfo?.usedRamMb ?: 1850
-                            val ramTotal = memoryInfo?.totalRamMb ?: 3000
-                            Text("${ramUsed}MB / ${ramTotal}MB", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            LinearProgressIndicator(
-                                progress = { (memoryInfo?.ramUsagePercent ?: 62) / 100f },
-                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                                color = if ((memoryInfo?.ramUsagePercent ?: 62) > 80) Color.Red else CyanPrimary,
-                                trackColor = DarkBorder
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Button(
-                                onClick = { viewModel.boostRam() },
-                                colors = ButtonDefaults.buttonColors(containerColor = IndigoSecondary),
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    if (maxWidth < 500.dp) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            // RAM Card
+                            Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .dpadFocusable(onClick = { viewModel.boostRam() })
+                                    .clickable { viewModel.boostRam() },
+                                colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                                shape = RoundedCornerShape(16.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder)
                             ) {
-                                Icon(Icons.Default.RocketLaunch, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(stringResource(R.string.optimizer_btn_boost), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Default.Speed, contentDescription = null, tint = CyanPrimary)
+                                        Text(stringResource(R.string.system_ram_label), color = TextSecondary, fontSize = 12.sp)
+                                    }
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    val ramUsed = memoryInfo?.usedRamMb ?: 1850
+                                    val ramTotal = memoryInfo?.totalRamMb ?: 3000
+                                    Text("${ramUsed}MB / ${ramTotal}MB", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    LinearProgressIndicator(
+                                        progress = { (memoryInfo?.ramUsagePercent ?: 62) / 100f },
+                                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                                        color = if ((memoryInfo?.ramUsagePercent ?: 62) > 80) Color.Red else CyanPrimary,
+                                        trackColor = DarkBorder
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Button(
+                                        onClick = { viewModel.boostRam() },
+                                        colors = ButtonDefaults.buttonColors(containerColor = IndigoSecondary),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .dpadFocusable()
+                                    ) {
+                                        Icon(Icons.Default.RocketLaunch, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(stringResource(R.string.optimizer_btn_boost), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+
+                            // Storage Card
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.cleanCache() },
+                                colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                                shape = RoundedCornerShape(16.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder)
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Default.CleaningServices, contentDescription = null, tint = EmeraldTertiary)
+                                        Text(stringResource(R.string.system_storage_label), color = TextSecondary, fontSize = 12.sp)
+                                    }
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    val usedGb = memoryInfo?.usedStorageGb ?: 8.4
+                                    val totalGb = memoryInfo?.totalStorageGb ?: 16.0
+                                    Text("${usedGb}GB / ${totalGb}GB", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    LinearProgressIndicator(
+                                        progress = { (memoryInfo?.storageUsagePercent ?: 52) / 100f },
+                                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                                        color = EmeraldTertiary,
+                                        trackColor = DarkBorder
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Button(
+                                        onClick = { viewModel.cleanCache() },
+                                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .dpadFocusable()
+                                    ) {
+                                        Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(stringResource(R.string.optimizer_btn_clean_cache), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
                             }
                         }
-                    }
-
-                    // Storage Card
-                    Card(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { viewModel.cleanCache() },
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                        shape = RoundedCornerShape(16.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Default.CleaningServices, contentDescription = null, tint = EmeraldTertiary)
-                                Text(stringResource(R.string.system_storage_label), color = TextSecondary, fontSize = 12.sp)
-                            }
-                            Spacer(modifier = Modifier.height(12.dp))
-                            val usedGb = memoryInfo?.usedStorageGb ?: 8.4
-                            val totalGb = memoryInfo?.totalStorageGb ?: 16.0
-                            Text("${usedGb}GB / ${totalGb}GB", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            LinearProgressIndicator(
-                                progress = { (memoryInfo?.storageUsagePercent ?: 52) / 100f },
-                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                                color = EmeraldTertiary,
-                                trackColor = DarkBorder
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Button(
-                                onClick = { viewModel.cleanCache() },
-                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            // RAM Card
+                            Card(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .dpadFocusable(onClick = { viewModel.cleanCache() })
+                                    .weight(1f)
+                                    .clickable { viewModel.boostRam() },
+                                colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                                shape = RoundedCornerShape(16.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder)
                             ) {
-                                Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(stringResource(R.string.optimizer_btn_clean_cache), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Default.Speed, contentDescription = null, tint = CyanPrimary)
+                                        Text(stringResource(R.string.system_ram_label), color = TextSecondary, fontSize = 12.sp)
+                                    }
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    val ramUsed = memoryInfo?.usedRamMb ?: 1850
+                                    val ramTotal = memoryInfo?.totalRamMb ?: 3000
+                                    Text("${ramUsed}MB / ${ramTotal}MB", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    LinearProgressIndicator(
+                                        progress = { (memoryInfo?.ramUsagePercent ?: 62) / 100f },
+                                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                                        color = if ((memoryInfo?.ramUsagePercent ?: 62) > 80) Color.Red else CyanPrimary,
+                                        trackColor = DarkBorder
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Button(
+                                        onClick = { viewModel.boostRam() },
+                                        colors = ButtonDefaults.buttonColors(containerColor = IndigoSecondary),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .dpadFocusable()
+                                    ) {
+                                        Icon(Icons.Default.RocketLaunch, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(stringResource(R.string.optimizer_btn_boost), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+
+                            // Storage Card
+                            Card(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { viewModel.cleanCache() },
+                                colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                                shape = RoundedCornerShape(16.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder)
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Default.CleaningServices, contentDescription = null, tint = EmeraldTertiary)
+                                        Text(stringResource(R.string.system_storage_label), color = TextSecondary, fontSize = 12.sp)
+                                    }
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    val usedGb = memoryInfo?.usedStorageGb ?: 8.4
+                                    val totalGb = memoryInfo?.totalStorageGb ?: 16.0
+                                    Text("${usedGb}GB / ${totalGb}GB", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    LinearProgressIndicator(
+                                        progress = { (memoryInfo?.storageUsagePercent ?: 52) / 100f },
+                                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                                        color = EmeraldTertiary,
+                                        trackColor = DarkBorder
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Button(
+                                        onClick = { viewModel.cleanCache() },
+                                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .dpadFocusable()
+                                    ) {
+                                        Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(stringResource(R.string.optimizer_btn_clean_cache), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
                             }
                         }
                     }

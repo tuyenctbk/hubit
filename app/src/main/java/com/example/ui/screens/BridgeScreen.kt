@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -145,30 +146,59 @@ fun BridgeScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    Row(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(16.dp)
                     ) {
-                        Column {
-                            Text(stringResource(R.string.bridge_ip_header), color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text(webDashboardUrl, color = CyanPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .background(Color.White, RoundedCornerShape(12.dp))
-                                .padding(12.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.QrCode2,
-                                contentDescription = "QR Code",
-                                tint = Color.Black,
-                                modifier = Modifier.size(54.dp)
-                            )
+                        if (maxWidth < 450.dp) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(stringResource(R.string.bridge_ip_header), color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(webDashboardUrl, color = CyanPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .background(Color.White, RoundedCornerShape(12.dp))
+                                        .padding(10.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.QrCode2,
+                                        contentDescription = "QR Code",
+                                        tint = Color.Black,
+                                        modifier = Modifier.size(52.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f, fill = false)) {
+                                    Text(stringResource(R.string.bridge_ip_header), color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(webDashboardUrl, color = CyanPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .background(Color.White, RoundedCornerShape(12.dp))
+                                        .padding(12.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.QrCode2,
+                                        contentDescription = "QR Code",
+                                        tint = Color.Black,
+                                        modifier = Modifier.size(54.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -223,10 +253,7 @@ fun BridgeScreen(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .height(56.dp)
-                                .dpadFocusable(onClick = {
-                                    viewModel.addClipboardText(textToSend)
-                                    textToSend = ""
-                                })
+                                .dpadFocusable(shape = RoundedCornerShape(12.dp))
                         ) {
                             Icon(Icons.Default.Send, contentDescription = null, tint = Color.Black)
                             Spacer(modifier = Modifier.width(4.dp))

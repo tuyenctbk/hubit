@@ -5,6 +5,7 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -271,112 +272,121 @@ fun ExoPlayerDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = {
-                            val newPos = (exoPlayer.currentPosition - 10000).coerceAtLeast(0)
-                            exoPlayer.seekTo(newPos)
-                        },
-                        modifier = Modifier
-                            .background(Color.White.copy(alpha = 0.15f), CircleShape)
-                            .size(48.dp)
-                            .dpadFocusable(shape = CircleShape, onClick = {
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val isCompact = maxWidth < 420.dp
+                    val btnSpacing = if (isCompact) 8.dp else 20.dp
+                    val groupSpacing = if (isCompact) 12.dp else 32.dp
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = {
                                 val newPos = (exoPlayer.currentPosition - 10000).coerceAtLeast(0)
                                 exoPlayer.seekTo(newPos)
-                            })
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.FastRewind,
-                            contentDescription = "Rewind",
-                            tint = Color.White
-                        )
-                    }
+                            },
+                            modifier = Modifier
+                                .background(Color.White.copy(alpha = 0.15f), CircleShape)
+                                .size(if (isCompact) 42.dp else 48.dp)
+                                .dpadFocusable(shape = CircleShape, onClick = {
+                                    val newPos = (exoPlayer.currentPosition - 10000).coerceAtLeast(0)
+                                    exoPlayer.seekTo(newPos)
+                                })
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FastRewind,
+                                contentDescription = "Rewind",
+                                tint = Color.White,
+                                modifier = Modifier.size(if (isCompact) 20.dp else 24.dp)
+                            )
+                        }
 
-                    Spacer(modifier = Modifier.width(20.dp))
+                        Spacer(modifier = Modifier.width(btnSpacing))
 
-                    IconButton(
-                        onClick = {
-                            if (isPlaying) exoPlayer.pause() else exoPlayer.play()
-                        },
-                        modifier = Modifier
-                            .background(CyanPrimary, CircleShape)
-                            .size(60.dp)
-                            .dpadFocusable(shape = CircleShape, onClick = {
+                        IconButton(
+                            onClick = {
                                 if (isPlaying) exoPlayer.pause() else exoPlayer.play()
-                            })
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                            contentDescription = "Play/Pause",
-                            tint = Color.Black,
-                            modifier = Modifier.size(32.dp)
-                        )
-                    }
+                            },
+                            modifier = Modifier
+                                .background(CyanPrimary, CircleShape)
+                                .size(if (isCompact) 52.dp else 60.dp)
+                                .dpadFocusable(shape = CircleShape, onClick = {
+                                    if (isPlaying) exoPlayer.pause() else exoPlayer.play()
+                                })
+                        ) {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = "Play/Pause",
+                                tint = Color.Black,
+                                modifier = Modifier.size(if (isCompact) 26.dp else 32.dp)
+                            )
+                        }
 
-                    Spacer(modifier = Modifier.width(20.dp))
+                        Spacer(modifier = Modifier.width(btnSpacing))
 
-                    IconButton(
-                        onClick = {
-                            val newPos = (exoPlayer.currentPosition + 10000).coerceAtMost(exoPlayer.duration)
-                            exoPlayer.seekTo(newPos)
-                        },
-                        modifier = Modifier
-                            .background(Color.White.copy(alpha = 0.15f), CircleShape)
-                            .size(48.dp)
-                            .dpadFocusable(shape = CircleShape, onClick = {
+                        IconButton(
+                            onClick = {
                                 val newPos = (exoPlayer.currentPosition + 10000).coerceAtMost(exoPlayer.duration)
                                 exoPlayer.seekTo(newPos)
-                            })
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.FastForward,
-                            contentDescription = "Forward",
-                            tint = Color.White
-                        )
-                    }
+                            },
+                            modifier = Modifier
+                                .background(Color.White.copy(alpha = 0.15f), CircleShape)
+                                .size(if (isCompact) 42.dp else 48.dp)
+                                .dpadFocusable(shape = CircleShape, onClick = {
+                                    val newPos = (exoPlayer.currentPosition + 10000).coerceAtMost(exoPlayer.duration)
+                                    exoPlayer.seekTo(newPos)
+                                })
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FastForward,
+                                contentDescription = "Forward",
+                                tint = Color.White,
+                                modifier = Modifier.size(if (isCompact) 20.dp else 24.dp)
+                            )
+                        }
 
-                    Spacer(modifier = Modifier.width(32.dp))
+                        Spacer(modifier = Modifier.width(groupSpacing))
 
-                    // Speed button
-                    Surface(
-                        onClick = {
-                            playbackSpeed = when (playbackSpeed) {
-                                1.0f -> 1.25f
-                                1.25f -> 1.5f
-                                1.5f -> 2.0f
-                                else -> 1.0f
-                            }
-                            exoPlayer.setPlaybackSpeed(playbackSpeed)
-                        },
-                        shape = RoundedCornerShape(20.dp),
-                        color = Color.White.copy(alpha = 0.15f)
-                    ) {
-                        Text(
-                            text = "${playbackSpeed}x",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                        )
-                    }
+                        // Speed button
+                        Surface(
+                            onClick = {
+                                playbackSpeed = when (playbackSpeed) {
+                                    1.0f -> 1.25f
+                                    1.25f -> 1.5f
+                                    1.5f -> 2.0f
+                                    else -> 1.0f
+                                }
+                                exoPlayer.setPlaybackSpeed(playbackSpeed)
+                            },
+                            shape = RoundedCornerShape(20.dp),
+                            color = Color.White.copy(alpha = 0.15f)
+                        ) {
+                            Text(
+                                text = "${playbackSpeed}x",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = if (isCompact) 12.sp else 14.sp,
+                                modifier = Modifier.padding(horizontal = if (isCompact) 10.dp else 16.dp, vertical = 8.dp)
+                            )
+                        }
 
-                    Spacer(modifier = Modifier.width(16.dp))
+                        Spacer(modifier = Modifier.width(if (isCompact) 8.dp else 16.dp))
 
-                    IconButton(
-                        onClick = { subtitleEnabled = !subtitleEnabled },
-                        modifier = Modifier
-                            .background(if (subtitleEnabled) CyanPrimary.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.15f), CircleShape)
-                            .size(44.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Subtitles,
-                            contentDescription = "Subtitles",
-                            tint = if (subtitleEnabled) CyanPrimary else Color.White
-                        )
+                        IconButton(
+                            onClick = { subtitleEnabled = !subtitleEnabled },
+                            modifier = Modifier
+                                .background(if (subtitleEnabled) CyanPrimary.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.15f), CircleShape)
+                                .size(if (isCompact) 38.dp else 44.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Subtitles,
+                                contentDescription = "Subtitles",
+                                tint = if (subtitleEnabled) CyanPrimary else Color.White,
+                                modifier = Modifier.size(if (isCompact) 18.dp else 24.dp)
+                            )
+                        }
                     }
                 }
             }
