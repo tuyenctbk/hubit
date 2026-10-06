@@ -1,18 +1,54 @@
-*.iml
+# Built application & bundle artifacts
+*.apk
+*.aab
+*.ap_
+output-metadata.json
+
+# Build outputs
+/build
+*/build/
+build/
+bin/
+gen/
+out/
+
+# Gradle & Kotlin caches
 .gradle
 .kotlin
+
+# Local configuration & environment secrets
+local.properties
 /local.properties
+local.*.properties
+secrets.properties
+.env
+.env.*
+!.env.example
+google-services.json
+
+# Keystore & signing credentials
+*.jks
+*.keystore
+*.p12
+*.key
+debug.keystore
+common_release_key.jks
+
+# IDE & Editor files
+*.iml
+.idea/
 /.idea/caches
 /.idea/libraries
 /.idea/modules.xml
 /.idea/workspace.xml
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
+
+# NDK & C++ build caches
 .externalNativeBuild
 .cxx
-local.properties
-.env
-debug.keystore
+
+# OS & temporary files
+.DS_Store
+Thumbs.db
+/captures

@@ -1,4 +1,6 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.io.File
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -7,6 +9,13 @@ plugins {
   alias(libs.plugins.roborazzi)
   alias(libs.plugins.secrets)
   alias(libs.plugins.google.services)
+}
+
+val localProperties = Properties().apply {
+  val localPropertiesFile = rootProject.file("local.properties")
+  if (localPropertiesFile.exists()) {
+    localPropertiesFile.inputStream().use { load(it) }
+  }
 }
 
 android {
@@ -25,11 +34,30 @@ android {
 
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD")
-      keyAlias = "upload"
-      keyPassword = System.getenv("KEY_PASSWORD")
+      val keystorePath = localProperties.getProperty("RELEASE_STORE_FILE")
+        ?: localProperties.getProperty("storeFile")
+        ?: System.getenv("KEYSTORE_PATH")
+        ?: "common_release_key.jks"
+
+      val keystoreFile = File(keystorePath).let {
+        if (it.isAbsolute) it else rootProject.file(keystorePath)
+      }
+      storeFile = keystoreFile
+
+      storePassword = localProperties.getProperty("RELEASE_STORE_PASSWORD")
+        ?: localProperties.getProperty("storePassword")
+        ?: System.getenv("STORE_PASSWORD")
+        ?: ""
+
+      keyAlias = localProperties.getProperty("RELEASE_KEY_ALIAS")
+        ?: localProperties.getProperty("keyAlias")
+        ?: System.getenv("KEY_ALIAS")
+        ?: ""
+
+      keyPassword = localProperties.getProperty("RELEASE_KEY_PASSWORD")
+        ?: localProperties.getProperty("keyPassword")
+        ?: System.getenv("KEY_PASSWORD")
+        ?: ""
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
