@@ -97,25 +97,87 @@ import com.example.ui.theme.TextSecondary
 import com.example.ui.util.dpadFocusable
 import com.example.ui.viewmodel.HubitViewModel
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+
 class MainActivity : ComponentActivity() {
 
     private val viewModel: HubitViewModel by viewModels()
+    private var holdSplashMode by mutableStateOf(false)
+
+    private val navReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            handleIntent(intent)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        handleIntent(intent)
+
         setContent {
             MyApplicationTheme {
-                var showSplash by rememberSaveable { mutableStateOf(true) }
+                val showSplash by viewModel.showSplash.collectAsState()
 
                 if (showSplash) {
                     SplashScreen(
-                        onSplashFinished = { showSplash = false }
+                        holdSplash = holdSplashMode,
+                        onSplashFinished = { viewModel.dismissSplash() }
                     )
                 } else {
                     HubitAppContent(viewModel)
                 }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val filter = IntentFilter("com.aistudio.hubit.NAVIGATE")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(navReceiver, filter, RECEIVER_EXPORTED)
+        } else {
+            registerReceiver(navReceiver, filter)
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        runCatching { unregisterReceiver(navReceiver) }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: android.content.Intent?) {
+        intent?.let {
+            viewModel.dismissVideoPlayer()
+            if (it.getBooleanExtra("hold_splash", false)) {
+                holdSplashMode = true
+                viewModel.setShowSplash(true)
+            } else if (it.hasExtra("skip_splash") || it.hasExtra("tab")) {
+                holdSplashMode = false
+                viewModel.dismissSplash()
+            }
+            val tab = it.getIntExtra("tab", -1)
+            if (tab in 0..5) {
+                viewModel.selectTab(tab)
+            }
+            val hubSubTab = it.getIntExtra("hub_sub_tab", -1)
+            if (hubSubTab in 0..3) {
+                viewModel.selectHubSubTab(hubSubTab)
+            }
+            val fetcherSubTab = it.getIntExtra("fetcher_sub_tab", -1)
+            if (fetcherSubTab in 0..1) {
+                viewModel.selectFetcherSubTab(fetcherSubTab)
             }
         }
     }
@@ -249,15 +311,18 @@ fun HubitAppContent(viewModel: HubitViewModel) {
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight(),
-                    contentAlignment = Alignment.TopCenter
+                    contentAlignment = Alignment.TopStart
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .widthIn(max = 1280.dp)
+                            .widthIn(max = 1280.dp),
+                        contentAlignment = Alignment.TopStart
                     ) {
                         AnimatedContent(
                             targetState = selectedTab,
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.TopStart,
                             transitionSpec = {
                                 if (targetState > initialState) {
                                     (slideInHorizontally { width -> width / 4 } + fadeIn(animationSpec = tween(250))) togetherWith
@@ -272,7 +337,7 @@ fun HubitAppContent(viewModel: HubitViewModel) {
                             when (targetTab) {
                                 0 -> HomeScreen(viewModel, onNavigateTab = { viewModel.selectTab(it) })
                                 1 -> BridgeScreen(viewModel, onOpenUrlInBrowser = { url ->
-                                    viewModel.selectTab(2)
+                                    viewModel.openInBrowser(url)
                                 })
                                 2 -> FetcherScreen(viewModel)
                                 3 -> HubScreen(viewModel)

@@ -3,10 +3,10 @@
 
     <!-- Navigation Bar -->
     <string name="nav_home">Home</string>
-    <string name="nav_bridge">The Bridge</string>
-    <string name="nav_fetcher">The Fetcher</string>
-    <string name="nav_hub">The Hub</string>
-    <string name="nav_optimizer">The Optimizer</string>
+    <string name="nav_bridge">Bridge</string>
+    <string name="nav_fetcher">Fetcher</string>
+    <string name="nav_hub">Hub</string>
+    <string name="nav_optimizer">Optimizer</string>
     <string name="nav_settings">Settings</string>
 
     <!-- Home Screen -->
@@ -230,4 +230,49 @@
     <string name="disk_analyzer_junk_category_cache">Application Caches &amp; Thumbnails</string>
     <string name="disk_analyzer_junk_category_chunks">Incomplete Download Fragments</string>
     <string name="disk_analyzer_junk_category_logs">Crash &amp; Temp Logs</string>
+
+    <!-- Additional Settings, Sideload & File Explorer Strings -->
+    <string name="hub_tab_sideload">Sideload Apps</string>
+    <string name="optimizer_btn_start_service">Start Optimization</string>
+    <string name="optimizer_residuals_title">RESIDUAL APK INSTALLERS (%1$d)</string>
+    <string name="optimizer_residuals_desc">Installed APK files taking up internal TV space</string>
+    <string name="optimizer_btn_delete_all_apks">Delete All APKs</string>
+    <string name="optimizer_no_residuals">No residual APKs found</string>
+    <string name="settings_title">SETTINGS &amp; CONFIGURATION</string>
+    <string name="settings_section_network">Network &amp; Web Bridge</string>
+    <string name="settings_auto_start_bridge">Start Web Bridge on Boot</string>
+    <string name="settings_auto_start_bridge_desc">Allow connecting from mobile devices immediately</string>
+    <string name="settings_bridge_port">Web Bridge Port</string>
+    <string name="settings_section_download">Download Engine</string>
+    <string name="settings_max_threads">Simultaneous Download Threads</string>
+    <string name="settings_max_threads_desc">Optimized for Android TV processor and network</string>
+    <string name="settings_auto_clean_apk">Delete APK after Installing</string>
+    <string name="settings_auto_clean_apk_desc">Automatically reclaim internal storage after installation</string>
+    <string name="settings_section_storage">Storage &amp; Paths</string>
+    <string name="settings_download_dir">Download Directory</string>
+    <string name="settings_section_appearance">Appearance &amp; Behavior</string>
+    <string name="settings_ui_scale">Remote Focus Scale</string>
+    <string name="settings_section_about">About Hubit!</string>
+    <string name="settings_version">Version 1.1 (Android TV Edition)</string>
+    <string name="settings_reset_btn">Reset to Default Settings</string>
+    <string name="settings_reset_toast">Settings reset to default!</string>
+    <string name="fb_title">TV FILE EXPLORER</string>
+    <string name="fb_internal_storage">Internal Storage</string>
+    <string name="fb_external_storage">USB / External Storage</string>
+    <string name="fb_path_label">Current Path:</string>
+    <string name="fb_up_folder">Up one folder</string>
+    <string name="fb_sort_name">Sort by Name</string>
+    <string name="fb_sort_size">Sort by Size</string>
+    <string name="fb_sort_date">Sort by Date</string>
+    <string name="fb_empty_folder">This folder is empty</string>
+    <string name="fb_action_open">Open</string>
+    <string name="fb_action_delete">Delete</string>
+    <string name="fb_action_rename">Rename</string>
+    <string name="fb_action_details">Details</string>
+    <string name="fb_delete_confirm">Are you sure you want to delete \'%1$s\'?</string>
+    <string name="fb_btn_cancel">Cancel</string>
+    <string name="fb_btn_confirm_delete">Delete Permanently</string>
+    <string name="fb_dialog_rename_title">Rename File / Folder</string>
+    <string name="fb_dialog_rename_hint">Enter new name</string>
+    <string name="fb_btn_save">Save</string>
 </resources>

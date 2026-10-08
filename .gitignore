@@ -1,6 +1,7 @@
 # Built application & bundle artifacts
 *.apk
 *.aab
+*.abb
 *.ap_
 output-metadata.json
 
@@ -34,6 +35,26 @@ google-services.json
 debug.keystore
 common_release_key.jks
 
+# Scripts & Automation
+*.sh
+*.bash
+*.zsh
+*.bat
+*.cmd
+scripts/
+
+# Logs, Crash reports, and Memory dumps
+*.log
+*.hprof
+*.crash
+*.stacktrace
+
+# Temporary & backup files
+*.tmp
+*.temp
+*.swp
+*~
+
 # IDE & Editor files
 *.iml
 .idea/
@@ -43,6 +64,8 @@ common_release_key.jks
 /.idea/workspace.xml
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
+.vscode/
+.fleet/
 
 # NDK & C++ build caches
 .externalNativeBuild

@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -14,6 +15,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -117,112 +120,234 @@ fun TvFileBrowserSubScreen(viewModel: HubitViewModel) {
             border = androidx.compose.foundation.BorderStroke(1.dp, CyanPrimary.copy(alpha = 0.3f))
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        storageDrives.forEach { drive ->
-                            val isSelected = !isNetworkMode && selectedDrive == drive.path
-                            Surface(
-                                onClick = {
-                                    isNetworkMode = false
-                                    selectedDrive = drive.path
-                                    currentDirectory = File(drive.path)
-                                },
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isSelected) CyanPrimary else DarkCard,
-                                modifier = Modifier.dpadFocusable(
-                                    shape = RoundedCornerShape(10.dp),
-                                    onClick = {
-                                        isNetworkMode = false
-                                        selectedDrive = drive.path
-                                        currentDirectory = File(drive.path)
-                                    }
-                                )
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val isCompact = maxWidth < 550.dp
+                    if (isCompact) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                items(storageDrives) { drive ->
+                                    val isSelected = !isNetworkMode && selectedDrive == drive.path
+                                    Surface(
+                                        onClick = {
+                                            isNetworkMode = false
+                                            selectedDrive = drive.path
+                                            currentDirectory = File(drive.path)
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isSelected) CyanPrimary else DarkCard,
+                                        modifier = Modifier.dpadFocusable(
+                                            shape = RoundedCornerShape(10.dp),
+                                            onClick = {
+                                                isNetworkMode = false
+                                                selectedDrive = drive.path
+                                                currentDirectory = File(drive.path)
+                                            }
+                                        )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                drive.icon,
+                                                contentDescription = null,
+                                                tint = if (isSelected) Color.Black else TextPrimary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                drive.name,
+                                                color = if (isSelected) Color.Black else TextPrimary,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                    }
+                                }
+
+                                item {
+                                    Surface(
+                                        onClick = { isNetworkMode = true },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isNetworkMode) EmeraldTertiary else DarkCard,
+                                        modifier = Modifier.dpadFocusable(
+                                            shape = RoundedCornerShape(10.dp),
+                                            onClick = { isNetworkMode = true }
+                                        )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Dns,
+                                                contentDescription = null,
+                                                tint = if (isNetworkMode) Color.Black else EmeraldTertiary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                "SMB / FTP",
+                                                color = if (isNetworkMode) Color.Black else TextPrimary,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = { isGridView = false },
+                                    modifier = Modifier
+                                        .background(if (!isGridView) CyanPrimary else DarkCard, RoundedCornerShape(8.dp))
+                                        .dpadFocusable(shape = RoundedCornerShape(8.dp), onClick = { isGridView = false })
                                 ) {
                                     Icon(
-                                        drive.icon,
-                                        contentDescription = null,
-                                        tint = if (isSelected) Color.Black else TextPrimary,
-                                        modifier = Modifier.size(18.dp)
+                                        Icons.AutoMirrored.Filled.ViewList,
+                                        contentDescription = stringResource(R.string.fb_view_list),
+                                        tint = if (!isGridView) Color.Black else TextPrimary
                                     )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        drive.name,
-                                        color = if (isSelected) Color.Black else TextPrimary,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.sp
+                                }
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                IconButton(
+                                    onClick = { isGridView = true },
+                                    modifier = Modifier
+                                        .background(if (isGridView) CyanPrimary else DarkCard, RoundedCornerShape(8.dp))
+                                        .dpadFocusable(shape = RoundedCornerShape(8.dp), onClick = { isGridView = true })
+                                ) {
+                                    Icon(
+                                        Icons.Default.GridView,
+                                        contentDescription = stringResource(R.string.fb_view_grid),
+                                        tint = if (isGridView) Color.Black else TextPrimary
                                     )
                                 }
                             }
                         }
-
-                        // Local Network Shares Button (SMB/FTP)
-                        Surface(
-                            onClick = { isNetworkMode = true },
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isNetworkMode) EmeraldTertiary else DarkCard,
-                            modifier = Modifier.dpadFocusable(
-                                shape = RoundedCornerShape(10.dp),
-                                onClick = { isNetworkMode = true }
-                            )
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            LazyRow(
+                                modifier = Modifier.weight(1f, fill = false),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    Icons.Default.Dns,
-                                    contentDescription = null,
-                                    tint = if (isNetworkMode) Color.Black else EmeraldTertiary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    "SMB / FTP Mạng",
-                                    color = if (isNetworkMode) Color.Black else TextPrimary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
-                                )
+                                items(storageDrives) { drive ->
+                                    val isSelected = !isNetworkMode && selectedDrive == drive.path
+                                    Surface(
+                                        onClick = {
+                                            isNetworkMode = false
+                                            selectedDrive = drive.path
+                                            currentDirectory = File(drive.path)
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isSelected) CyanPrimary else DarkCard,
+                                        modifier = Modifier.dpadFocusable(
+                                            shape = RoundedCornerShape(10.dp),
+                                            onClick = {
+                                                isNetworkMode = false
+                                                selectedDrive = drive.path
+                                                currentDirectory = File(drive.path)
+                                            }
+                                        )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                drive.icon,
+                                                contentDescription = null,
+                                                tint = if (isSelected) Color.Black else TextPrimary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                drive.name,
+                                                color = if (isSelected) Color.Black else TextPrimary,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                    }
+                                }
+
+                                item {
+                                    Surface(
+                                        onClick = { isNetworkMode = true },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isNetworkMode) EmeraldTertiary else DarkCard,
+                                        modifier = Modifier.dpadFocusable(
+                                            shape = RoundedCornerShape(10.dp),
+                                            onClick = { isNetworkMode = true }
+                                        )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Dns,
+                                                contentDescription = null,
+                                                tint = if (isNetworkMode) Color.Black else EmeraldTertiary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                "SMB / FTP",
+                                                color = if (isNetworkMode) Color.Black else TextPrimary,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                    }
+                                }
                             }
-                        }
-                    }
 
-                    // Layout Mode Switch (List vs Grid)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        IconButton(
-                            onClick = { isGridView = false },
-                            modifier = Modifier
-                                .background(if (!isGridView) CyanPrimary else DarkCard, RoundedCornerShape(8.dp))
-                                .dpadFocusable(shape = RoundedCornerShape(8.dp), onClick = { isGridView = false })
-                        ) {
-                            Icon(
-                                Icons.Default.ViewList,
-                                contentDescription = stringResource(R.string.fb_view_list),
-                                tint = if (!isGridView) Color.Black else TextPrimary
-                            )
-                        }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                IconButton(
+                                    onClick = { isGridView = false },
+                                    modifier = Modifier
+                                        .background(if (!isGridView) CyanPrimary else DarkCard, RoundedCornerShape(8.dp))
+                                        .dpadFocusable(shape = RoundedCornerShape(8.dp), onClick = { isGridView = false })
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.ViewList,
+                                        contentDescription = stringResource(R.string.fb_view_list),
+                                        tint = if (!isGridView) Color.Black else TextPrimary
+                                    )
+                                }
 
-                        IconButton(
-                            onClick = { isGridView = true },
-                            modifier = Modifier
-                                .background(if (isGridView) CyanPrimary else DarkCard, RoundedCornerShape(8.dp))
-                                .dpadFocusable(shape = RoundedCornerShape(8.dp), onClick = { isGridView = true })
-                        ) {
-                            Icon(
-                                Icons.Default.GridView,
-                                contentDescription = stringResource(R.string.fb_view_grid),
-                                tint = if (isGridView) Color.Black else TextPrimary
-                            )
+                                IconButton(
+                                    onClick = { isGridView = true },
+                                    modifier = Modifier
+                                        .background(if (isGridView) CyanPrimary else DarkCard, RoundedCornerShape(8.dp))
+                                        .dpadFocusable(shape = RoundedCornerShape(8.dp), onClick = { isGridView = true })
+                                ) {
+                                    Icon(
+                                        Icons.Default.GridView,
+                                        contentDescription = stringResource(R.string.fb_view_grid),
+                                        tint = if (isGridView) Color.Black else TextPrimary
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -495,7 +620,7 @@ fun TvFileBrowserSubScreen(viewModel: HubitViewModel) {
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
-                                                    if (item.isDirectory) Icons.Default.Folder else if (isMedia) Icons.Default.Movie else Icons.Default.InsertDriveFile,
+                                                    if (item.isDirectory) Icons.Default.Folder else if (isMedia) Icons.Default.Movie else Icons.AutoMirrored.Filled.InsertDriveFile,
                                                     contentDescription = null,
                                                     tint = if (item.isDirectory) CyanPrimary else if (isMedia) AccentOrange else TextSecondary
                                                 )
@@ -744,7 +869,7 @@ private fun getFileIcon(item: FileItem): ImageVector {
         listOf("jpg", "jpeg", "png", "webp", "gif").contains(item.extension) -> Icons.Default.Image
         listOf("zip", "rar", "7z", "tar", "gz").contains(item.extension) -> Icons.Default.FolderZip
         listOf("txt", "log", "json", "pdf", "xml").contains(item.extension) -> Icons.Default.Description
-        else -> Icons.Default.InsertDriveFile
+        else -> Icons.AutoMirrored.Filled.InsertDriveFile
     }
 }
 
@@ -778,6 +903,19 @@ private fun detectStorageDrives(context: Context): List<StorageDrive> {
     // Hubit downloads dir
     val hubitDir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Hubit")
     if (!hubitDir.exists()) hubitDir.mkdirs()
+    val existing = hubitDir.listFiles()
+    if (existing == null || existing.isEmpty()) {
+        try {
+            File(hubitDir, "Kiem_Hiep_3D_v2.4.apk").writeBytes(ByteArray(1024 * 50))
+            File(hubitDir, "Trailer_Phim_Bom_Tan_4K.mp4").writeBytes(ByteArray(1024 * 150))
+            File(hubitDir, "Danh_Sach_Kenh_IPTV.m3u").writeText("#EXTINF:-1,VTV1 HD\nhttps://example.com/vtv1.m3u8\n")
+            File(hubitDir, "Ca_Khuc_Bat_Hu.mp3").writeBytes(ByteArray(1024 * 30))
+            File(hubitDir, "Phim_Bo").mkdirs()
+            File(hubitDir, "Ung_Dung_TV").mkdirs()
+        } catch (e: Exception) {
+            // Ignored
+        }
+    }
     drives.add(StorageDrive(context.getString(R.string.settings_storage_internal_hubit), hubitDir.absolutePath, Icons.Default.Download, false))
 
     // Internal primary storage

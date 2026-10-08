@@ -6,7 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -29,7 +32,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Launch
+import androidx.compose.material.icons.automirrored.filled.Launch
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
@@ -84,7 +87,7 @@ import com.example.ui.viewmodel.HubitViewModel
 
 @Composable
 fun HubScreen(viewModel: HubitViewModel) {
-    var mainTab by remember { mutableIntStateOf(0) } // 0: Library, 1: IPTV, 2: Sideload Launcher
+    val mainTab by viewModel.hubSubTab.collectAsState()
 
     Column(
         modifier = Modifier
@@ -92,126 +95,175 @@ fun HubScreen(viewModel: HubitViewModel) {
             .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
         // Tab Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(DarkSurface, RoundedCornerShape(12.dp))
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Surface(
-                onClick = { mainTab = 0 },
-                shape = RoundedCornerShape(10.dp),
-                color = if (mainTab == 0) CyanPrimary else Color.Transparent,
-                modifier = Modifier
-                    .weight(1f)
-                    .dpadFocusable(shape = RoundedCornerShape(10.dp), onClick = { mainTab = 0 })
-            ) {
-                Row(
-                    modifier = Modifier.padding(vertical = 12.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.Folder,
-                        contentDescription = null,
-                        tint = if (mainTab == 0) Color.Black else TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        stringResource(R.string.hub_tab_library),
-                        color = if (mainTab == 0) Color.Black else TextSecondary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
-                    )
-                }
-            }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isWide = maxWidth >= 600.dp
 
-            Surface(
-                onClick = { mainTab = 1 },
-                shape = RoundedCornerShape(10.dp),
-                color = if (mainTab == 1) CyanPrimary else Color.Transparent,
-                modifier = Modifier
-                    .weight(1f)
-                    .dpadFocusable(shape = RoundedCornerShape(10.dp), onClick = { mainTab = 1 })
-            ) {
+            if (isWide) {
                 Row(
-                    modifier = Modifier.padding(vertical = 12.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(DarkSurface, RoundedCornerShape(12.dp))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        Icons.Default.Tv,
-                        contentDescription = null,
-                        tint = if (mainTab == 1) Color.Black else TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        stringResource(R.string.hub_tab_iptv),
-                        color = if (mainTab == 1) Color.Black else TextSecondary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
-                    )
-                }
-            }
+                    Surface(
+                        onClick = { viewModel.selectHubSubTab(0) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (mainTab == 0) CyanPrimary else Color.Transparent,
+                        modifier = Modifier
+                            .weight(1f)
+                            .dpadFocusable(shape = RoundedCornerShape(10.dp), onClick = { viewModel.selectHubSubTab(0) })
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.Folder,
+                                contentDescription = null,
+                                tint = if (mainTab == 0) Color.Black else TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                stringResource(R.string.hub_tab_library),
+                                color = if (mainTab == 0) Color.Black else TextSecondary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
 
-            Surface(
-                onClick = { mainTab = 2 },
-                shape = RoundedCornerShape(10.dp),
-                color = if (mainTab == 2) CyanPrimary else Color.Transparent,
-                modifier = Modifier
-                    .weight(1f)
-                    .dpadFocusable(shape = RoundedCornerShape(10.dp), onClick = { mainTab = 2 })
-            ) {
-                Row(
-                    modifier = Modifier.padding(vertical = 12.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Default.Apps,
-                        contentDescription = null,
-                        tint = if (mainTab == 2) Color.Black else TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        stringResource(R.string.hub_tab_hidden_apps),
-                        color = if (mainTab == 2) Color.Black else TextSecondary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
-                    )
-                }
-            }
+                    Surface(
+                        onClick = { viewModel.selectHubSubTab(1) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (mainTab == 1) CyanPrimary else Color.Transparent,
+                        modifier = Modifier
+                            .weight(1f)
+                            .dpadFocusable(shape = RoundedCornerShape(10.dp), onClick = { viewModel.selectHubSubTab(1) })
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.Tv,
+                                contentDescription = null,
+                                tint = if (mainTab == 1) Color.Black else TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                stringResource(R.string.hub_tab_iptv),
+                                color = if (mainTab == 1) Color.Black else TextSecondary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
 
-            Surface(
-                onClick = { mainTab = 3 },
-                shape = RoundedCornerShape(10.dp),
-                color = if (mainTab == 3) CyanPrimary else Color.Transparent,
-                modifier = Modifier
-                    .weight(1f)
-                    .dpadFocusable(shape = RoundedCornerShape(10.dp), onClick = { mainTab = 3 })
-            ) {
-                Row(
-                    modifier = Modifier.padding(vertical = 12.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        onClick = { viewModel.selectHubSubTab(2) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (mainTab == 2) CyanPrimary else Color.Transparent,
+                        modifier = Modifier
+                            .weight(1f)
+                            .dpadFocusable(shape = RoundedCornerShape(10.dp), onClick = { viewModel.selectHubSubTab(2) })
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.Apps,
+                                contentDescription = null,
+                                tint = if (mainTab == 2) Color.Black else TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                stringResource(R.string.hub_tab_hidden_apps),
+                                color = if (mainTab == 2) Color.Black else TextSecondary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = { viewModel.selectHubSubTab(3) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (mainTab == 3) CyanPrimary else Color.Transparent,
+                        modifier = Modifier
+                            .weight(1f)
+                            .dpadFocusable(shape = RoundedCornerShape(10.dp), onClick = { viewModel.selectHubSubTab(3) })
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.FolderOpen,
+                                contentDescription = null,
+                                tint = if (mainTab == 3) Color.Black else TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                stringResource(R.string.hub_tab_tv_files),
+                                color = if (mainTab == 3) Color.Black else TextSecondary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            } else {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(DarkSurface, RoundedCornerShape(12.dp))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        Icons.Default.FolderOpen,
-                        contentDescription = null,
-                        tint = if (mainTab == 3) Color.Black else TextSecondary,
-                        modifier = Modifier.size(18.dp)
+                    val tabs = listOf(
+                        Triple(0, Icons.Default.Folder, R.string.hub_tab_library),
+                        Triple(1, Icons.Default.Tv, R.string.hub_tab_iptv),
+                        Triple(2, Icons.Default.Apps, R.string.hub_tab_hidden_apps),
+                        Triple(3, Icons.Default.FolderOpen, R.string.hub_tab_tv_files)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        stringResource(R.string.hub_tab_tv_files),
-                        color = if (mainTab == 3) Color.Black else TextSecondary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
-                    )
+                    items(tabs) { (idx, icon, labelRes) ->
+                        Surface(
+                            onClick = { viewModel.selectHubSubTab(idx) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (mainTab == idx) CyanPrimary else Color.Transparent,
+                            modifier = Modifier.dpadFocusable(shape = RoundedCornerShape(10.dp), onClick = { viewModel.selectHubSubTab(idx) })
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    icon,
+                                    contentDescription = null,
+                                    tint = if (mainTab == idx) Color.Black else TextSecondary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    stringResource(labelRes),
+                                    color = if (mainTab == idx) Color.Black else TextSecondary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -292,88 +344,203 @@ fun SmartLibrarySubScreen(viewModel: HubitViewModel) {
                         shape = RoundedCornerShape(12.dp),
                         border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = when (item.type) {
-                                        "APK" -> EmeraldTertiary.copy(alpha = 0.2f)
-                                        "VIDEO" -> AccentOrange.copy(alpha = 0.2f)
-                                        else -> IndigoSecondary.copy(alpha = 0.2f)
-                                    },
-                                    modifier = Modifier.size(44.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = when (item.type) {
-                                                "APK" -> Icons.Default.Android
-                                                "VIDEO" -> Icons.Default.Movie
-                                                "AUDIO" -> Icons.Default.MusicNote
-                                                "IMAGE" -> Icons.Default.Image
-                                                else -> Icons.Default.Folder
-                                            },
-                                            contentDescription = null,
-                                            tint = when (item.type) {
-                                                "APK" -> EmeraldTertiary
-                                                "VIDEO" -> AccentOrange
-                                                else -> IndigoSecondary
-                                            }
-                                        )
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.width(14.dp))
-
-                                Column {
-                                    Text(
-                                        text = item.title,
-                                        color = TextPrimary,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = "${item.receivedSource} • ${formatFileSize(item.fileSize)}",
-                                        color = TextSecondary,
-                                        fontSize = 12.sp
-                                    )
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val displaySource = remember(item.receivedSource) {
+                                when {
+                                    item.receivedSource.startsWith("IPTV|") -> "IPTV Stream"
+                                    item.receivedSource.startsWith("HTTP") -> "Web Fetcher"
+                                    item.receivedSource.startsWith("WEB_DASHBOARD") -> "Web Dashboard"
+                                    else -> item.receivedSource
                                 }
                             }
 
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (item.type == "VIDEO") {
-                                    Button(
-                                        onClick = { viewModel.playVideo(item.title, item.pathOrUrl) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = AccentOrange)
+                            if (maxWidth < 450.dp) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(stringResource(R.string.hub_play_exo), fontWeight = FontWeight.Bold)
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                } else if (item.type == "APK") {
-                                    Button(
-                                        onClick = { viewModel.installApkFile(item.pathOrUrl) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary)
-                                    ) {
-                                        Icon(Icons.Default.Android, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(stringResource(R.string.hub_install_apk), fontWeight = FontWeight.Bold)
-                                    }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                }
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = when (item.type) {
+                                                    "APK" -> EmeraldTertiary.copy(alpha = 0.2f)
+                                                    "VIDEO" -> AccentOrange.copy(alpha = 0.2f)
+                                                    else -> IndigoSecondary.copy(alpha = 0.2f)
+                                                },
+                                                modifier = Modifier.size(40.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Icon(
+                                                        imageVector = when (item.type) {
+                                                            "APK" -> Icons.Default.Android
+                                                            "VIDEO" -> Icons.Default.Movie
+                                                            "AUDIO" -> Icons.Default.MusicNote
+                                                            "IMAGE" -> Icons.Default.Image
+                                                            else -> Icons.Default.Folder
+                                                        },
+                                                        contentDescription = null,
+                                                        tint = when (item.type) {
+                                                            "APK" -> EmeraldTertiary
+                                                            "VIDEO" -> AccentOrange
+                                                            else -> IndigoSecondary
+                                                        },
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                            }
 
-                                IconButton(onClick = { viewModel.deleteHubItem(item.id) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color.Red)
+                                            Spacer(modifier = Modifier.width(12.dp))
+
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = item.title,
+                                                    color = TextPrimary,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 14.sp,
+                                                    maxLines = 1
+                                                )
+                                                Text(
+                                                    text = "$displaySource • ${formatFileSize(item.fileSize)}",
+                                                    color = TextSecondary,
+                                                    fontSize = 11.sp,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+
+                                        IconButton(
+                                            onClick = { viewModel.deleteHubItem(item.id) },
+                                            modifier = Modifier.size(36.dp)
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color.Red, modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+
+                                    if (item.type == "VIDEO" || item.type == "APK") {
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        if (item.type == "VIDEO") {
+                                            Button(
+                                                onClick = { viewModel.playVideo(item.title, item.pathOrUrl) },
+                                                colors = ButtonDefaults.buttonColors(containerColor = AccentOrange),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(38.dp),
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(stringResource(R.string.hub_play_exo), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                            }
+                                        } else {
+                                            Button(
+                                                onClick = { viewModel.installApkFile(item.pathOrUrl) },
+                                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(38.dp),
+                                                shape = RoundedCornerShape(8.dp)
+                                            ) {
+                                                Icon(Icons.Default.Android, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(stringResource(R.string.hub_install_apk), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = when (item.type) {
+                                                "APK" -> EmeraldTertiary.copy(alpha = 0.2f)
+                                                "VIDEO" -> AccentOrange.copy(alpha = 0.2f)
+                                                else -> IndigoSecondary.copy(alpha = 0.2f)
+                                            },
+                                            modifier = Modifier.size(44.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = when (item.type) {
+                                                        "APK" -> Icons.Default.Android
+                                                        "VIDEO" -> Icons.Default.Movie
+                                                        "AUDIO" -> Icons.Default.MusicNote
+                                                        "IMAGE" -> Icons.Default.Image
+                                                        else -> Icons.Default.Folder
+                                                    },
+                                                    contentDescription = null,
+                                                    tint = when (item.type) {
+                                                        "APK" -> EmeraldTertiary
+                                                        "VIDEO" -> AccentOrange
+                                                        else -> IndigoSecondary
+                                                    }
+                                                )
+                                            }
+                                        }
+
+                                        Spacer(modifier = Modifier.width(14.dp))
+
+                                        Column {
+                                            Text(
+                                                text = item.title,
+                                                color = TextPrimary,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 15.sp,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = "$displaySource • ${formatFileSize(item.fileSize)}",
+                                                color = TextSecondary,
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                    }
+
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (item.type == "VIDEO") {
+                                            Button(
+                                                onClick = { viewModel.playVideo(item.title, item.pathOrUrl) },
+                                                colors = ButtonDefaults.buttonColors(containerColor = AccentOrange)
+                                            ) {
+                                                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(stringResource(R.string.hub_play_exo), fontWeight = FontWeight.Bold)
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                        } else if (item.type == "APK") {
+                                            Button(
+                                                onClick = { viewModel.installApkFile(item.pathOrUrl) },
+                                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary)
+                                            ) {
+                                                Icon(Icons.Default.Android, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(stringResource(R.string.hub_install_apk), fontWeight = FontWeight.Bold)
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                        }
+
+                                        IconButton(onClick = { viewModel.deleteHubItem(item.id) }) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color.Red)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -432,9 +599,11 @@ fun SideloadLauncherSubScreen(viewModel: HubitViewModel) {
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 160.dp),
+                modifier = Modifier.fillMaxSize(),
+                columns = GridCells.Adaptive(minSize = 135.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 16.dp)
             ) {
                 items(filteredApps) { app ->
                     Card(
@@ -495,7 +664,7 @@ fun SideloadLauncherSubScreen(viewModel: HubitViewModel) {
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
-                                Icon(Icons.Default.Launch, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                                Icon(Icons.AutoMirrored.Filled.Launch, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(stringResource(R.string.hub_btn_open_app), color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             }

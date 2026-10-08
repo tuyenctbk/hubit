@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -66,6 +67,9 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.util.dpadFocusable
 import com.example.ui.viewmodel.HubitViewModel
+import com.example.data.model.SystemMemoryInfo
+import com.example.optimizer.DiskAnalysisResult
+import com.example.optimizer.JunkCategory
 
 @Composable
 fun OptimizerScreen(viewModel: HubitViewModel) {
@@ -90,539 +94,591 @@ fun OptimizerScreen(viewModel: HubitViewModel) {
         label = "storageUsagePercent"
     )
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
-    ) {
-        // Section: Active Optimization Progress
-        if (optProgress.isRunning || optProgress.isCompleted) {
-            item {
-                BackgroundOptimizationProgressCard(
-                    progress = optProgress,
-                    onDismiss = { viewModel.dismissOptimizationProgress() }
-                )
-            }
-        }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWide = maxWidth >= 600.dp
 
-        // Section: System Health Summary Banner
-        item {
-            Card(
+        if (isWide) {
+            Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, EmeraldTertiary.copy(alpha = 0.5f), RoundedCornerShape(20.dp)),
-                colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                shape = RoundedCornerShape(20.dp)
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                Column(modifier = Modifier.padding(24.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Speed, contentDescription = null, tint = EmeraldTertiary, modifier = Modifier.size(32.dp))
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
-                                Text(stringResource(R.string.optimizer_header_title), color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                Text(stringResource(R.string.optimizer_header_subtitle), color = TextSecondary, fontSize = 12.sp)
-                            }
-                        }
-
-                        Button(
-                            onClick = { viewModel.refreshSystemMemory() },
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
-                            modifier = Modifier.dpadFocusable()
-                        ) {
-                            Icon(Icons.Default.AutoMode, contentDescription = null, tint = Color.White)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.optimizer_btn_rescan), color = Color.White, fontWeight = FontWeight.Bold)
+                // Left Column: Telemetry & APK Residuals
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(0.48f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    if (optProgress.isRunning || optProgress.isCompleted) {
+                        item {
+                            BackgroundOptimizationProgressCard(
+                                progress = optProgress,
+                                onDismiss = { viewModel.dismissOptimizationProgress() }
+                            )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    item {
+                        SystemHealthSummaryCard(
+                            memoryInfo = memoryInfo,
+                            animatedRamPercent = animatedRamPercent,
+                            animatedStoragePercent = animatedStoragePercent,
+                            onRescan = { viewModel.refreshSystemMemory() }
+                        )
+                    }
 
-                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                        if (maxWidth < 500.dp) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                // RAM Gauge Box
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-                                        .padding(16.dp)
-                                ) {
-                                    Column {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.Memory, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(20.dp))
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(stringResource(R.string.optimizer_ram_box_title), color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        val usedRam = memoryInfo?.usedRamMb ?: 1850
-                                        val totalRam = memoryInfo?.totalRamMb ?: 3000
-                                        Text("${usedRam}MB / ${totalRam}MB", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        LinearProgressIndicator(
-                                            progress = { animatedRamPercent },
-                                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
-                                            color = CyanPrimary,
-                                            trackColor = DarkBorder
-                                        )
-                                    }
-                                }
+                    item {
+                        ResidualApksCard(
+                            installedApkResiduals = installedApkResiduals,
+                            onDelete = { viewModel.deleteHubItem(it) }
+                        )
+                    }
+                }
 
-                                // Storage Gauge Box
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-                                        .padding(16.dp)
-                                ) {
-                                    Column {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.Storage, contentDescription = null, tint = EmeraldTertiary, modifier = Modifier.size(20.dp))
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(stringResource(R.string.optimizer_storage_box_title), color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        val usedGb = memoryInfo?.usedStorageGb ?: 8.4
-                                        val totalGb = memoryInfo?.totalStorageGb ?: 16.0
-                                        Text("${usedGb}GB / ${totalGb}GB", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        LinearProgressIndicator(
-                                            progress = { animatedStoragePercent },
-                                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
-                                            color = EmeraldTertiary,
-                                            trackColor = DarkBorder
-                                        )
-                                    }
-                                }
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp)
-                            ) {
-                                // RAM Gauge Box
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-                                        .padding(16.dp)
-                                ) {
-                                    Column {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.Memory, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(20.dp))
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(stringResource(R.string.optimizer_ram_box_title), color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        val usedRam = memoryInfo?.usedRamMb ?: 1850
-                                        val totalRam = memoryInfo?.totalRamMb ?: 3000
-                                        Text("${usedRam}MB / ${totalRam}MB", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        LinearProgressIndicator(
-                                            progress = { animatedRamPercent },
-                                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
-                                            color = CyanPrimary,
-                                            trackColor = DarkBorder
-                                        )
-                                    }
-                                }
+                // Right Column: Boost Actions, Background Cleaner, Deep Disk Analyzer
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(0.52f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    item {
+                        OneClickBoostersCard(
+                            cacheSizeMb = memoryInfo?.cacheSizeMb ?: 380,
+                            onBoostRam = { viewModel.boostRam() },
+                            onCleanCache = { viewModel.cleanCache() }
+                        )
+                    }
 
-                                // Storage Gauge Box
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-                                        .padding(16.dp)
-                                ) {
-                                    Column {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(Icons.Default.Storage, contentDescription = null, tint = EmeraldTertiary, modifier = Modifier.size(20.dp))
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(stringResource(R.string.optimizer_storage_box_title), color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        val usedGb = memoryInfo?.usedStorageGb ?: 8.4
-                                        val totalGb = memoryInfo?.totalStorageGb ?: 16.0
-                                        Text("${usedGb}GB / ${totalGb}GB", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        LinearProgressIndicator(
-                                            progress = { animatedStoragePercent },
-                                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
-                                            color = EmeraldTertiary,
-                                            trackColor = DarkBorder
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                    item {
+                        BackgroundCleanerCard(
+                            onStartCleaner = { viewModel.startBackgroundOptimization() }
+                        )
+                    }
+
+                    item {
+                        DiskAnalyzerCard(
+                            diskAnalysis = diskAnalysis,
+                            onRunAnalysis = { viewModel.runDiskAnalysis() },
+                            onClearJunk = { viewModel.clearTvJunk() }
+                        )
                     }
                 }
             }
-        }
+        } else {
+            // Mobile Portrait Layout
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                if (optProgress.isRunning || optProgress.isCompleted) {
+                    item {
+                        BackgroundOptimizationProgressCard(
+                            progress = optProgress,
+                            onDismiss = { viewModel.dismissOptimizationProgress() }
+                        )
+                    }
+                }
 
-        // Section: One-Click Boost Action Buttons
-        item {
+                item {
+                    SystemHealthSummaryCard(
+                        memoryInfo = memoryInfo,
+                        animatedRamPercent = animatedRamPercent,
+                        animatedStoragePercent = animatedStoragePercent,
+                        onRescan = { viewModel.refreshSystemMemory() }
+                    )
+                }
+
+                item {
+                    OneClickBoostersCard(
+                        cacheSizeMb = memoryInfo?.cacheSizeMb ?: 380,
+                        onBoostRam = { viewModel.boostRam() },
+                        onCleanCache = { viewModel.cleanCache() }
+                    )
+                }
+
+                item {
+                    BackgroundCleanerCard(
+                        onStartCleaner = { viewModel.startBackgroundOptimization() }
+                    )
+                }
+
+                item {
+                    ResidualApksCard(
+                        installedApkResiduals = installedApkResiduals,
+                        onDelete = { viewModel.deleteHubItem(it) }
+                    )
+                }
+
+                item {
+                    DiskAnalyzerCard(
+                        diskAnalysis = diskAnalysis,
+                        onRunAnalysis = { viewModel.runDiskAnalysis() },
+                        onClearJunk = { viewModel.clearTvJunk() }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SystemHealthSummaryCard(
+    memoryInfo: SystemMemoryInfo?,
+    animatedRamPercent: Float,
+    animatedStoragePercent: Float,
+    onRescan: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, EmeraldTertiary.copy(alpha = 0.5f), RoundedCornerShape(20.dp)),
+        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Speed, contentDescription = null, tint = EmeraldTertiary, modifier = Modifier.size(30.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(stringResource(R.string.optimizer_header_title), color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.optimizer_header_subtitle), color = TextSecondary, fontSize = 11.sp)
+                    }
+                }
+
+                Button(
+                    onClick = onRescan,
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
+                    modifier = Modifier.dpadFocusable()
+                ) {
+                    Icon(Icons.Default.AutoMode, contentDescription = null, tint = Color.White)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.optimizer_btn_rescan), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 if (maxWidth < 500.dp) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                            shape = RoundedCornerShape(16.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, IndigoSecondary)
-                        ) {
-                            Column(modifier = Modifier.padding(20.dp)) {
-                                Icon(Icons.Default.RocketLaunch, contentDescription = null, tint = IndigoSecondary, modifier = Modifier.size(36.dp))
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(stringResource(R.string.optimizer_ram_booster_title), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                Text(stringResource(R.string.optimizer_ram_booster_desc), color = TextSecondary, fontSize = 12.sp)
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Button(
-                                    onClick = { viewModel.boostRam() },
-                                    colors = ButtonDefaults.buttonColors(containerColor = IndigoSecondary),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .dpadFocusable(onClick = { viewModel.boostRam() }),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text(stringResource(R.string.optimizer_btn_boost_ram), fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                            shape = RoundedCornerShape(16.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, EmeraldTertiary)
-                        ) {
-                            Column(modifier = Modifier.padding(20.dp)) {
-                                Icon(Icons.Default.CleaningServices, contentDescription = null, tint = EmeraldTertiary, modifier = Modifier.size(36.dp))
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(stringResource(R.string.optimizer_cache_clean_title), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                Text(stringResource(R.string.optimizer_cache_clean_desc), color = TextSecondary, fontSize = 12.sp)
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Button(
-                                    onClick = { viewModel.cleanCache() },
-                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .dpadFocusable(onClick = { viewModel.cleanCache() }),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text(stringResource(R.string.optimizer_btn_clean_cache_mb, memoryInfo?.cacheSizeMb ?: 380), fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
+                        RamGaugeBox(memoryInfo, animatedRamPercent, modifier = Modifier.fillMaxWidth())
+                        StorageGaugeBox(memoryInfo, animatedStoragePercent, modifier = Modifier.fillMaxWidth())
                     }
                 } else {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Card(
-                            modifier = Modifier.weight(1f),
-                            colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                            shape = RoundedCornerShape(16.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, IndigoSecondary)
-                        ) {
-                            Column(modifier = Modifier.padding(20.dp)) {
-                                Icon(Icons.Default.RocketLaunch, contentDescription = null, tint = IndigoSecondary, modifier = Modifier.size(36.dp))
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(stringResource(R.string.optimizer_ram_booster_title), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                Text(stringResource(R.string.optimizer_ram_booster_desc), color = TextSecondary, fontSize = 12.sp)
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Button(
-                                    onClick = { viewModel.boostRam() },
-                                    colors = ButtonDefaults.buttonColors(containerColor = IndigoSecondary),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .dpadFocusable(onClick = { viewModel.boostRam() }),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text(stringResource(R.string.optimizer_btn_boost_ram), fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-
-                        Card(
-                            modifier = Modifier.weight(1f),
-                            colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                            shape = RoundedCornerShape(16.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, EmeraldTertiary)
-                        ) {
-                            Column(modifier = Modifier.padding(20.dp)) {
-                                Icon(Icons.Default.CleaningServices, contentDescription = null, tint = EmeraldTertiary, modifier = Modifier.size(36.dp))
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(stringResource(R.string.optimizer_cache_clean_title), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                Text(stringResource(R.string.optimizer_cache_clean_desc), color = TextSecondary, fontSize = 12.sp)
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Button(
-                                    onClick = { viewModel.cleanCache() },
-                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .dpadFocusable(onClick = { viewModel.cleanCache() }),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text(stringResource(R.string.optimizer_btn_clean_cache_mb, memoryInfo?.cacheSizeMb ?: 380), fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
+                        RamGaugeBox(memoryInfo, animatedRamPercent, modifier = Modifier.weight(1f))
+                        StorageGaugeBox(memoryInfo, animatedStoragePercent, modifier = Modifier.weight(1f))
                     }
                 }
             }
         }
+    }
+}
 
-        // Section: Full Background Cleaner Trigger Card
-        item {
-            Card(
+@Composable
+private fun RamGaugeBox(
+    memoryInfo: SystemMemoryInfo?,
+    animatedRamPercent: Float,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+            .padding(14.dp)
+    ) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Memory, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.optimizer_ram_box_title), color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            val usedRam = memoryInfo?.usedRamMb ?: 1850
+            val totalRam = memoryInfo?.totalRamMb ?: 3000
+            Text("${usedRam}MB / ${totalRam}MB", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Spacer(modifier = Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { animatedRamPercent },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                color = CyanPrimary,
+                trackColor = DarkBorder
+            )
+        }
+    }
+}
+
+@Composable
+private fun StorageGaugeBox(
+    memoryInfo: SystemMemoryInfo?,
+    animatedStoragePercent: Float,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+            .padding(14.dp)
+    ) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Storage, contentDescription = null, tint = EmeraldTertiary, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.optimizer_storage_box_title), color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            val usedGb = memoryInfo?.usedStorageGb ?: 8.4
+            val totalGb = memoryInfo?.totalStorageGb ?: 16.0
+            Text("${usedGb}GB / ${totalGb}GB", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Spacer(modifier = Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { animatedStoragePercent },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                color = EmeraldTertiary,
+                trackColor = DarkBorder
+            )
+        }
+    }
+}
+
+@Composable
+private fun OneClickBoostersCard(
+    cacheSizeMb: Long,
+    onBoostRam: () -> Unit,
+    onCleanCache: () -> Unit
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        if (maxWidth < 500.dp) {
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, CyanPrimary.copy(alpha = 0.5f))
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                RamBoosterCard(onBoostRam, modifier = Modifier.fillMaxWidth())
+                CacheCleanerCard(cacheSizeMb, onCleanCache, modifier = Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                RamBoosterCard(onBoostRam, modifier = Modifier.weight(1f))
+                CacheCleanerCard(cacheSizeMb, onCleanCache, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun RamBoosterCard(onBoostRam: () -> Unit, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, IndigoSecondary)
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Icon(Icons.Default.RocketLaunch, contentDescription = null, tint = IndigoSecondary, modifier = Modifier.size(32.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(stringResource(R.string.optimizer_ram_booster_title), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(stringResource(R.string.optimizer_ram_booster_desc), color = TextSecondary, fontSize = 11.sp)
+            Spacer(modifier = Modifier.height(14.dp))
+            Button(
+                onClick = onBoostRam,
+                colors = ButtonDefaults.buttonColors(containerColor = IndigoSecondary),
+                modifier = Modifier.fillMaxWidth().dpadFocusable(onClick = onBoostRam),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text(stringResource(R.string.optimizer_btn_boost_ram), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CacheCleanerCard(cacheSizeMb: Long, onCleanCache: () -> Unit, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, EmeraldTertiary)
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Icon(Icons.Default.CleaningServices, contentDescription = null, tint = EmeraldTertiary, modifier = Modifier.size(32.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(stringResource(R.string.optimizer_cache_clean_title), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(stringResource(R.string.optimizer_cache_clean_desc), color = TextSecondary, fontSize = 11.sp)
+            Spacer(modifier = Modifier.height(14.dp))
+            Button(
+                onClick = onCleanCache,
+                colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
+                modifier = Modifier.fillMaxWidth().dpadFocusable(onClick = onCleanCache),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text(stringResource(R.string.optimizer_btn_clean_cache_mb, cacheSizeMb), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackgroundCleanerCard(onStartCleaner: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, CyanPrimary.copy(alpha = 0.5f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = CyanPrimary,
+                    modifier = Modifier.size(40.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = CyanPrimary,
-                            modifier = Modifier.size(44.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Speed, contentDescription = null, tint = Color.Black)
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column {
-                            Text(stringResource(R.string.optimizer_service_title), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            Text(stringResource(R.string.optimizer_service_desc), color = TextSecondary, fontSize = 12.sp)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(16.dp))
-
-                    Button(
-                        onClick = { viewModel.startBackgroundOptimization() },
-                        colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary),
-                        modifier = Modifier.dpadFocusable(shape = RoundedCornerShape(12.dp)),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(stringResource(R.string.optimizer_btn_start_cleaner), color = Color.Black, fontWeight = FontWeight.ExtraBold)
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Speed, contentDescription = null, tint = Color.Black)
                     }
                 }
-            }
-        }
-
-        // Section: Post-Action Cleanup (Delete Installed APK files)
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, AccentOrange.copy(alpha = 0.5f))
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = AccentOrange)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.optimizer_post_action_title),
-                            color = AccentOrange,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = stringResource(R.string.optimizer_post_action_desc),
-                        color = TextSecondary,
-                        fontSize = 12.sp
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    if (installedApkResiduals.isEmpty()) {
-                        Text(stringResource(R.string.optimizer_no_residuals_msg), color = EmeraldTertiary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    } else {
-                        installedApkResiduals.forEach { apkItem ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp)
-                                    .background(Color.Black.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
-                                    .padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    modifier = Modifier.weight(1f),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(Icons.Default.Android, contentDescription = null, tint = EmeraldTertiary)
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column {
-                                        Text(apkItem.title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                        Text(formatFileSize(apkItem.fileSize), color = TextSecondary, fontSize = 11.sp)
-                                    }
-                                }
-
-                                Button(
-                                    onClick = { viewModel.deleteHubItem(apkItem.id) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color.Red.copy(alpha = 0.8f)),
-                                    modifier = Modifier.dpadFocusable()
-                                ) {
-                                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(stringResource(R.string.optimizer_btn_delete_apk), fontSize = 12.sp)
-                                }
-                            }
-                        }
-                    }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(stringResource(R.string.optimizer_service_title), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(stringResource(R.string.optimizer_service_desc), color = TextSecondary, fontSize = 11.sp)
                 }
             }
-        }
 
-        // Section: Deep Disk & Junk Analyzer
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, CyanPrimary.copy(alpha = 0.5f))
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Button(
+                onClick = onStartCleaner,
+                colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary),
+                modifier = Modifier.dpadFocusable(shape = RoundedCornerShape(10.dp)),
+                shape = RoundedCornerShape(10.dp)
             ) {
-                Column(modifier = Modifier.padding(20.dp)) {
+                Text(stringResource(R.string.optimizer_btn_start_cleaner), color = Color.Black, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResidualApksCard(
+    installedApkResiduals: List<com.example.data.db.HubItemEntity>,
+    onDelete: (Int) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, AccentOrange.copy(alpha = 0.5f))
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = AccentOrange)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.optimizer_post_action_title),
+                    color = AccentOrange,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = stringResource(R.string.optimizer_post_action_desc),
+                color = TextSecondary,
+                fontSize = 11.sp
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            if (installedApkResiduals.isEmpty()) {
+                Text(stringResource(R.string.optimizer_no_residuals_msg), color = EmeraldTertiary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            } else {
+                installedApkResiduals.forEach { apkItem ->
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .background(Color.Black.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
+                            .padding(10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.PieChart, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(28.dp))
-                            Spacer(modifier = Modifier.width(10.dp))
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Android, contentDescription = null, tint = EmeraldTertiary)
+                            Spacer(modifier = Modifier.width(8.dp))
                             Column {
-                                Text(stringResource(R.string.disk_analyzer_title), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                Text(stringResource(R.string.disk_analyzer_desc), color = TextSecondary, fontSize = 12.sp)
+                                Text(apkItem.title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                                Text(formatFileSize(apkItem.fileSize), color = TextSecondary, fontSize = 10.sp)
                             }
                         }
 
                         Button(
-                            onClick = { viewModel.runDiskAnalysis() },
-                            colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary),
-                            modifier = Modifier.dpadFocusable(shape = RoundedCornerShape(10.dp)),
-                            shape = RoundedCornerShape(10.dp)
+                            onClick = { onDelete(apkItem.id) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.Red.copy(alpha = 0.8f)),
+                            modifier = Modifier.dpadFocusable()
                         ) {
-                            Text(stringResource(R.string.disk_analyzer_scan_btn), color = Color.Black, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(R.string.optimizer_btn_delete_apk), fontSize = 11.sp)
                         }
                     }
+                }
+            }
+        }
+    }
+}
 
-                    if (diskAnalysis.totalJunkBytes > 0) {
-                        Spacer(modifier = Modifier.height(16.dp))
+@Composable
+private fun DiskAnalyzerCard(
+    diskAnalysis: DiskAnalysisResult,
+    onRunAnalysis: () -> Unit,
+    onClearJunk: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, CyanPrimary.copy(alpha = 0.5f))
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.PieChart, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(26.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(stringResource(R.string.disk_analyzer_title), color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(stringResource(R.string.disk_analyzer_desc), color = TextSecondary, fontSize = 11.sp)
+                    }
+                }
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(Color.Black.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
-                                .padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(
-                                    text = "Phát hiện ${formatFileSize(diskAnalysis.totalJunkBytes)} dung lượng rác (${diskAnalysis.totalJunkFiles} files)",
-                                    color = AccentOrange,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
-                                )
-                                Text("Bao gồm APK thừa, file tải dở & bộ đệm TV", color = TextSecondary, fontSize = 11.sp)
-                            }
+                Button(
+                    onClick = onRunAnalysis,
+                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary),
+                    modifier = Modifier.dpadFocusable(shape = RoundedCornerShape(10.dp)),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(stringResource(R.string.disk_analyzer_scan_btn), color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            }
 
-                            Button(
-                                onClick = { viewModel.clearTvJunk() },
-                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
-                                modifier = Modifier.dpadFocusable(shape = RoundedCornerShape(10.dp)),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    stringResource(R.string.disk_analyzer_one_click_clean, formatFileSize(diskAnalysis.totalJunkBytes)),
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
+            if (diskAnalysis.totalJunkBytes > 0) {
+                Spacer(modifier = Modifier.height(14.dp))
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Phát hiện ${formatFileSize(diskAnalysis.totalJunkBytes)} dung lượng rác (${diskAnalysis.totalJunkFiles} files)",
+                            color = AccentOrange,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                        Text("Bao gồm APK thừa, file tải dở & bộ đệm TV", color = TextSecondary, fontSize = 10.sp)
+                    }
 
-                        diskAnalysis.categories.forEach { cat ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp)
-                                    .background(Color.Black.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
-                                    .padding(10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        when (cat.id) {
-                                            "APKS" -> Icons.Default.Android
-                                            "CACHE" -> Icons.Default.Speed
-                                            "CHUNKS" -> Icons.Default.FolderZip
-                                            else -> Icons.Default.Storage
-                                        },
-                                        contentDescription = null,
-                                        tint = CyanPrimary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column {
-                                        Text(cat.title, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                        Text(cat.description, color = TextSecondary, fontSize = 10.sp)
-                                    }
-                                }
+                    Spacer(modifier = Modifier.width(8.dp))
 
-                                Text(
-                                    text = formatFileSize(cat.totalSizeBytes),
-                                    color = EmeraldTertiary,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-                    } else if (diskAnalysis.isCleaned) {
-                        Spacer(modifier = Modifier.height(12.dp))
+                    Button(
+                        onClick = onClearJunk,
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
+                        modifier = Modifier.dpadFocusable(shape = RoundedCornerShape(10.dp)),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            stringResource(R.string.disk_analyzer_one_click_clean, formatFileSize(diskAnalysis.totalJunkBytes)),
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                for (cat in diskAnalysis.categories) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp)
+                            .background(Color.Black.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                            .padding(8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = EmeraldTertiary, modifier = Modifier.size(18.dp))
+                            Icon(
+                                when (cat.id) {
+                                    "APKS" -> Icons.Default.Android
+                                    "CACHE" -> Icons.Default.Speed
+                                    "CHUNKS" -> Icons.Default.FolderZip
+                                    else -> Icons.Default.Storage
+                                },
+                                contentDescription = null,
+                                tint = CyanPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.disk_analyzer_no_junk), color = EmeraldTertiary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Column {
+                                Text(cat.title, color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(cat.description, color = TextSecondary, fontSize = 10.sp)
+                            }
                         }
+
+                        Text(
+                            text = formatFileSize(cat.totalSizeBytes),
+                            color = EmeraldTertiary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp
+                        )
                     }
+                }
+            } else if (diskAnalysis.isCleaned) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.CheckCircle, contentDescription = null, tint = EmeraldTertiary, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.disk_analyzer_no_junk), color = EmeraldTertiary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

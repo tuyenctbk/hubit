@@ -56,6 +56,15 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedTab = MutableStateFlow(0)
     val selectedTab: StateFlow<Int> = _selectedTab.asStateFlow()
 
+    private val _showSplash = MutableStateFlow(true)
+    val showSplash: StateFlow<Boolean> = _showSplash.asStateFlow()
+
+    private val _hubSubTab = MutableStateFlow(0)
+    val hubSubTab: StateFlow<Int> = _hubSubTab.asStateFlow()
+
+    private val _fetcherSubTab = MutableStateFlow(0)
+    val fetcherSubTab: StateFlow<Int> = _fetcherSubTab.asStateFlow()
+
     private val _localIpAddress = MutableStateFlow("192.168.1.105")
     val localIpAddress: StateFlow<String> = _localIpAddress.asStateFlow()
 
@@ -70,6 +79,9 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _activeVideoToPlay = MutableStateFlow<Pair<String, String>?>(null) // Title to Path/Url
     val activeVideoToPlay: StateFlow<Pair<String, String>?> = _activeVideoToPlay.asStateFlow()
+
+    private val _browserTargetUrl = MutableStateFlow<String?>(null)
+    val browserTargetUrl: StateFlow<String?> = _browserTargetUrl.asStateFlow()
 
     private val _remoteCommand = MutableSharedFlow<String>(extraBufferCapacity = 64)
     val remoteCommand = _remoteCommand.asSharedFlow()
@@ -190,6 +202,22 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectTab(index: Int) {
         _selectedTab.value = index
+    }
+
+    fun dismissSplash() {
+        _showSplash.value = false
+    }
+
+    fun setShowSplash(show: Boolean) {
+        _showSplash.value = show
+    }
+
+    fun selectHubSubTab(index: Int) {
+        _hubSubTab.value = index
+    }
+
+    fun selectFetcherSubTab(index: Int) {
+        _fetcherSubTab.value = index
     }
 
     fun refreshNetworkInfo() {
@@ -331,6 +359,16 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissVideoPlayer() {
         _activeVideoToPlay.value = null
+    }
+
+    fun openInBrowser(url: String) {
+        _browserTargetUrl.value = url
+        selectFetcherSubTab(1)
+        selectTab(2)
+    }
+
+    fun clearBrowserTargetUrl() {
+        _browserTargetUrl.value = null
     }
 
     fun launchInstalledApp(packageName: String) {

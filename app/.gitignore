@@ -1,5 +1,9 @@
 /build
 *.apk
 *.aab
+*.abb
 *.ap_
+*.sh
+*.log
+*.hprof
 output-metadata.json

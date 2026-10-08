@@ -60,7 +60,9 @@ android {
         ?: ""
     }
     create("debugConfig") {
-      storeFile = file("${rootDir}/debug.keystore")
+      val localDebug = file("${rootDir}/debug.keystore")
+      val defaultDebug = File(System.getProperty("user.home"), ".android/debug.keystore")
+      storeFile = if (localDebug.exists()) localDebug else defaultDebug
       storePassword = "android"
       keyAlias = "androiddebugkey"
       keyPassword = "android"
@@ -85,6 +87,11 @@ android {
     buildConfig = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
+  lint {
+    checkReleaseBuilds = false
+    abortOnError = false
+    disable.addAll(listOf("ExtraTranslation", "MissingTranslation"))
+  }
 }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files

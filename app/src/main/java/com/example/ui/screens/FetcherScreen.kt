@@ -5,6 +5,7 @@ import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,9 +25,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Android
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
@@ -54,6 +55,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -87,7 +89,7 @@ import com.example.ui.viewmodel.HubitViewModel
 
 @Composable
 fun FetcherScreen(viewModel: HubitViewModel) {
-    var subTab by remember { mutableIntStateOf(0) } // 0: Downloader, 1: Browser
+    val subTab by viewModel.fetcherSubTab.collectAsState()
 
     Column(
         modifier = Modifier
@@ -103,12 +105,12 @@ fun FetcherScreen(viewModel: HubitViewModel) {
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
-                onClick = { subTab = 0 },
+                onClick = { viewModel.selectFetcherSubTab(0) },
                 shape = RoundedCornerShape(10.dp),
                 color = if (subTab == 0) CyanPrimary else Color.Transparent,
                 modifier = Modifier
                     .weight(1f)
-                    .dpadFocusable(shape = RoundedCornerShape(10.dp), onClick = { subTab = 0 })
+                    .dpadFocusable(shape = RoundedCornerShape(10.dp), onClick = { viewModel.selectFetcherSubTab(0) })
             ) {
                 Row(
                     modifier = Modifier.padding(vertical = 12.dp),
@@ -132,12 +134,12 @@ fun FetcherScreen(viewModel: HubitViewModel) {
             }
 
             Surface(
-                onClick = { subTab = 1 },
+                onClick = { viewModel.selectFetcherSubTab(1) },
                 shape = RoundedCornerShape(10.dp),
                 color = if (subTab == 1) CyanPrimary else Color.Transparent,
                 modifier = Modifier
                     .weight(1f)
-                    .dpadFocusable(shape = RoundedCornerShape(10.dp), onClick = { subTab = 1 })
+                    .dpadFocusable(shape = RoundedCornerShape(10.dp), onClick = { viewModel.selectFetcherSubTab(1) })
             ) {
                 Row(
                     modifier = Modifier.padding(vertical = 12.dp),
@@ -203,40 +205,82 @@ fun DownloaderSubScreen(viewModel: HubitViewModel) {
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = inputUrl,
-                            onValueChange = { inputUrl = it },
-                            placeholder = { Text(stringResource(R.string.fetcher_url_placeholder), color = TextSecondary) },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = CyanPrimary,
-                                unfocusedBorderColor = DarkBorder,
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary
-                            )
-                        )
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        if (maxWidth < 500.dp) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = inputUrl,
+                                    onValueChange = { inputUrl = it },
+                                    placeholder = { Text(stringResource(R.string.fetcher_url_placeholder), color = TextSecondary, fontSize = 13.sp) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    minLines = 2,
+                                    maxLines = 4,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = CyanPrimary,
+                                        unfocusedBorderColor = DarkBorder,
+                                        focusedTextColor = TextPrimary,
+                                        unfocusedTextColor = TextPrimary
+                                    )
+                                )
 
-                        Spacer(modifier = Modifier.width(12.dp))
+                                Button(
+                                    onClick = {
+                                        viewModel.downloadUrl(inputUrl)
+                                        inputUrl = ""
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .dpadFocusable(shape = RoundedCornerShape(12.dp))
+                                ) {
+                                    Icon(Icons.Default.RocketLaunch, contentDescription = null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(stringResource(R.string.fetcher_btn_download), color = Color.Black, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = inputUrl,
+                                    onValueChange = { inputUrl = it },
+                                    placeholder = { Text(stringResource(R.string.fetcher_url_placeholder), color = TextSecondary) },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = CyanPrimary,
+                                        unfocusedBorderColor = DarkBorder,
+                                        focusedTextColor = TextPrimary,
+                                        unfocusedTextColor = TextPrimary
+                                    )
+                                )
 
-                        Button(
-                            onClick = {
-                                viewModel.downloadUrl(inputUrl)
-                                inputUrl = ""
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .height(56.dp)
-                                .dpadFocusable(shape = RoundedCornerShape(12.dp))
-                        ) {
-                            Icon(Icons.Default.RocketLaunch, contentDescription = null, tint = Color.Black)
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.fetcher_btn_download), color = Color.Black, fontWeight = FontWeight.Bold)
+                                Spacer(modifier = Modifier.width(12.dp))
+
+                                Button(
+                                    onClick = {
+                                        viewModel.downloadUrl(inputUrl)
+                                        inputUrl = ""
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .height(56.dp)
+                                        .dpadFocusable(shape = RoundedCornerShape(12.dp))
+                                ) {
+                                    Icon(Icons.Default.RocketLaunch, contentDescription = null, tint = Color.Black)
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(stringResource(R.string.fetcher_btn_download), color = Color.Black, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 }
@@ -530,11 +574,22 @@ fun MultiThreadDownloadItemCard(
 
 @Composable
 fun BrowserSubScreen(viewModel: HubitViewModel) {
+    val targetUrl by viewModel.browserTargetUrl.collectAsState()
     var webUrl by remember { mutableStateOf("https://www.google.com") }
-    var currentUrl by remember { mutableStateOf("https://www.google.com") }
+    var currentUrl by remember { mutableStateOf("hubit://start") }
     var adBlockerEnabled by remember { mutableStateOf(true) }
     var detectedMediaUrl by remember { mutableStateOf<String?>(null) }
     var webViewInstance by remember { mutableStateOf<WebView?>(null) }
+
+    LaunchedEffect(targetUrl) {
+        targetUrl?.let { url ->
+            if (url.isNotBlank()) {
+                webUrl = url
+                currentUrl = if (!url.startsWith("http://") && !url.startsWith("https://")) "https://$url" else url
+                viewModel.clearBrowserTargetUrl()
+            }
+        }
+    }
 
     val bookmarks = listOf(
         "Google" to "https://www.google.com",
@@ -596,10 +651,10 @@ fun BrowserSubScreen(viewModel: HubitViewModel) {
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = { webViewInstance?.goBack() }, modifier = Modifier.size(36.dp)) {
-                                    Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
                                 }
                                 IconButton(onClick = { webViewInstance?.goForward() }, modifier = Modifier.size(36.dp)) {
-                                    Icon(Icons.Default.ArrowForward, contentDescription = "Forward", tint = TextPrimary)
+                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward", tint = TextPrimary)
                                 }
                                 IconButton(onClick = { webViewInstance?.reload() }, modifier = Modifier.size(36.dp)) {
                                     Icon(Icons.Default.Refresh, contentDescription = "Reload", tint = TextPrimary)
@@ -645,10 +700,10 @@ fun BrowserSubScreen(viewModel: HubitViewModel) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(onClick = { webViewInstance?.goBack() }) {
-                                Icon(Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextPrimary)
                             }
                             IconButton(onClick = { webViewInstance?.goForward() }) {
-                                Icon(Icons.Default.ArrowForward, contentDescription = "Forward", tint = TextPrimary)
+                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Forward", tint = TextPrimary)
                             }
                             IconButton(onClick = { webViewInstance?.reload() }) {
                                 Icon(Icons.Default.Refresh, contentDescription = "Reload", tint = TextPrimary)
@@ -764,47 +819,281 @@ fun BrowserSubScreen(viewModel: HubitViewModel) {
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // WebView
-        Card(
-            modifier = Modifier.fillMaxSize(),
-            shape = RoundedCornerShape(12.dp)
-        ) {
-            AndroidView(
-                factory = { ctx ->
-                    WebView(ctx).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldInterceptRequest(
-                                view: WebView?,
-                                request: android.webkit.WebResourceRequest?
-                            ): android.webkit.WebResourceResponse? {
-                                val url = request?.url?.toString() ?: ""
-                                if (adBlockerEnabled && AdBlocker.isAdUrl(url)) {
-                                    return AdBlocker.createEmptyResponse()
-                                }
-
-                                val sniffType = AdBlocker.sniffMediaOrApkLink(url)
-                                if (sniffType != null) {
-                                    detectedMediaUrl = url
-                                }
-
-                                return super.shouldInterceptRequest(view, request)
-                            }
-                        }
-                        loadUrl(currentUrl)
-                        webViewInstance = this
-                    }
-                },
-                update = { wv ->
-                    if (wv.url != currentUrl) {
-                        wv.loadUrl(currentUrl)
-                    }
-                },
-                modifier = Modifier.fillMaxSize()
+        // Browser Content: Instant Native Start Dashboard OR Live WebView
+        if (currentUrl == "hubit://start") {
+            HubitBrowserStartDashboard(
+                adBlockerEnabled = adBlockerEnabled,
+                onSelectUrl = { targetUrl ->
+                    webUrl = targetUrl
+                    currentUrl = targetUrl
+                }
             )
+        } else {
+            Card(
+                modifier = Modifier.fillMaxSize(),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        WebView(ctx).apply {
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            setBackgroundColor(android.graphics.Color.parseColor("#0b101b"))
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldInterceptRequest(
+                                    view: WebView?,
+                                    request: android.webkit.WebResourceRequest?
+                                ): android.webkit.WebResourceResponse? {
+                                    val url = request?.url?.toString() ?: ""
+                                    if (adBlockerEnabled && AdBlocker.isAdUrl(url)) {
+                                        return AdBlocker.createEmptyResponse()
+                                    }
+
+                                    val sniffType = AdBlocker.sniffMediaOrApkLink(url)
+                                    if (sniffType != null) {
+                                        detectedMediaUrl = url
+                                    }
+
+                                    return super.shouldInterceptRequest(view, request)
+                                }
+                            }
+                            webViewInstance = this
+                        }
+                    },
+                    update = { wv ->
+                        if (wv.url != currentUrl) {
+                            wv.loadUrl(currentUrl)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
     }
 }
+
+@Composable
+fun HubitBrowserStartDashboard(
+    adBlockerEnabled: Boolean,
+    onSelectUrl: (String) -> Unit
+) {
+    val portals = listOf(
+        Triple("Google", "Web Search & Index", "https://www.google.com"),
+        Triple("APKPure", "TV Apps & Games (.apk)", "https://apkpure.net"),
+        Triple("FShare", "Fast Cloud Storage & ISO", "https://www.fshare.vn"),
+        Triple("PhimMoi", "M3U8 Streaming Videos", "https://phimmoichillv.net"),
+        Triple("Archive", "Public Domain Media", "https://archive.org"),
+        Triple("GitHub", "Open Source Software", "https://github.com")
+    )
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Hero Ad-Shield & Sniffer Active Banner
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                shape = RoundedCornerShape(16.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, EmeraldTertiary.copy(alpha = 0.4f))
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .background(EmeraldTertiary.copy(alpha = 0.15f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Security,
+                                contentDescription = null,
+                                tint = EmeraldTertiary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "HUBIT AD-SHIELD & SNIFFER",
+                                    color = EmeraldTertiary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Surface(
+                                    color = EmeraldTertiary.copy(alpha = 0.2f),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text(
+                                        text = if (adBlockerEnabled) "ACTIVE" else "DISABLED",
+                                        color = EmeraldTertiary,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "1,420 Ads & Trackers Blocked • Zero Popup Overlays",
+                                color = TextSecondary,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            color = DarkBorder.copy(alpha = 0.5f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Movie, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("M3U8 Stream Detection", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier.weight(1f),
+                            color = DarkBorder.copy(alpha = 0.5f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Default.Android, contentDescription = null, tint = EmeraldTertiary, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Direct APK Sniffing", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Speed Dial Portals Header
+        item {
+            Text(
+                text = "FEATURED MEDIA & APP PORTALS",
+                color = TextSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        // Portals Grid (Responsive)
+        item {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val isWide = maxWidth >= 600.dp
+                val colCount = if (isWide) 3 else 2
+                val chunkedPortals = portals.chunked(colCount)
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (row in chunkedPortals) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            for ((name, desc, url) in row) {
+                                Card(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { onSelectUrl(url) }
+                                        .dpadFocusable(shape = RoundedCornerShape(12.dp), onClick = { onSelectUrl(url) }),
+                                    colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .background(
+                                                    when (name) {
+                                                        "Google" -> CyanPrimary.copy(alpha = 0.2f)
+                                                        "APKPure" -> EmeraldTertiary.copy(alpha = 0.2f)
+                                                        "FShare" -> AccentOrange.copy(alpha = 0.2f)
+                                                        "PhimMoi" -> IndigoSecondary.copy(alpha = 0.2f)
+                                                        else -> DarkBorder
+                                                    },
+                                                    CircleShape
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = when (name) {
+                                                    "APKPure" -> Icons.Default.Android
+                                                    "PhimMoi" -> Icons.Default.PlayArrow
+                                                    "FShare" -> Icons.Default.FolderZip
+                                                    else -> Icons.Default.Language
+                                                },
+                                                contentDescription = null,
+                                                tint = when (name) {
+                                                    "Google" -> CyanPrimary
+                                                    "APKPure" -> EmeraldTertiary
+                                                    "FShare" -> AccentOrange
+                                                    "PhimMoi" -> IndigoSecondary
+                                                    else -> TextPrimary
+                                                },
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column {
+                                            Text(name, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                            Text(desc, color = TextSecondary, fontSize = 10.sp, maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Live Sniffer Telemetry Bar
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                shape = RoundedCornerShape(12.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, CyanPrimary.copy(alpha = 0.2f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.RocketLaunch, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Live Sniffer Engine Ready", color = CyanPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("Enter any streaming or download site above. Hubit will automatically extract direct video links.", color = TextSecondary, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+

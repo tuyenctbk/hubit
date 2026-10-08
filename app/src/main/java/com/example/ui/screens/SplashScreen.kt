@@ -70,10 +70,11 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun SplashScreen(
+    holdSplash: Boolean = false,
     onSplashFinished: () -> Unit
 ) {
-    val scale = remember { Animatable(0.7f) }
-    val alpha = remember { Animatable(0f) }
+    val scale = remember { Animatable(1f) }
+    val alpha = remember { Animatable(1f) }
     var currentStep by remember { mutableIntStateOf(0) }
     val focusRequester = remember { FocusRequester() }
 
@@ -103,9 +104,7 @@ fun SplashScreen(
     )
 
     LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
-        alpha.animateTo(1f, animationSpec = tween(400))
-        scale.animateTo(1f, animationSpec = tween(500, easing = FastOutSlowInEasing))
+        runCatching { focusRequester.requestFocus() }
 
         currentStep = 1
         delay(500)
@@ -114,9 +113,9 @@ fun SplashScreen(
         currentStep = 3
         delay(400)
 
-        // Fade out
-        alpha.animateTo(0f, animationSpec = tween(250))
-        onSplashFinished()
+        if (!holdSplash) {
+            onSplashFinished()
+        }
     }
 
     Box(

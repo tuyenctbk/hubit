@@ -33,7 +33,10 @@ fun SettingsScreen(viewModel: HubitViewModel) {
     val settings by viewModel.appSettings.collectAsState()
     val optProgress by viewModel.optimizationProgress.collectAsState()
 
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 24.dp, vertical = 16.dp),
@@ -41,47 +44,97 @@ fun SettingsScreen(viewModel: HubitViewModel) {
     ) {
         // Screen Header
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = CircleShape,
-                        color = CyanPrimary.copy(alpha = 0.2f),
-                        modifier = Modifier.size(44.dp)
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val isNarrow = maxWidth < 480.dp
+                if (isNarrow) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Settings, contentDescription = null, tint = CyanPrimary)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                shape = CircleShape,
+                                color = CyanPrimary.copy(alpha = 0.2f),
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.Settings, contentDescription = null, tint = CyanPrimary)
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.settings_main_title),
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 20.sp
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_main_subtitle),
+                                    color = TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+
+                        // Quick Optimization Trigger Button (Full width on narrow)
+                        Button(
+                            onClick = { viewModel.startBackgroundOptimization() },
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .dpadFocusable(shape = RoundedCornerShape(12.dp))
+                        ) {
+                            Icon(Icons.Default.Speed, contentDescription = null, tint = Color.White)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.settings_quick_opt_btn), color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = stringResource(R.string.settings_main_title),
-                            color = TextPrimary,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 20.sp
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_main_subtitle),
-                            color = TextSecondary,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                shape = CircleShape,
+                                color = CyanPrimary.copy(alpha = 0.2f),
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.Settings, contentDescription = null, tint = CyanPrimary)
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.settings_main_title),
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 20.sp
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_main_subtitle),
+                                    color = TextSecondary,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
 
-                // Quick Optimization Trigger Button
-                Button(
-                    onClick = { viewModel.startBackgroundOptimization() },
-                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.dpadFocusable(shape = RoundedCornerShape(12.dp))
-                ) {
-                    Icon(Icons.Default.Speed, contentDescription = null, tint = Color.White)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.settings_quick_opt_btn), color = Color.White, fontWeight = FontWeight.Bold)
+                        // Quick Optimization Trigger Button
+                        Button(
+                            onClick = { viewModel.startBackgroundOptimization() },
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.dpadFocusable(shape = RoundedCornerShape(12.dp))
+                        ) {
+                            Icon(Icons.Default.Speed, contentDescription = null, tint = Color.White)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.settings_quick_opt_btn), color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }

@@ -3,7 +3,6 @@ package com.example.bridge
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.net.wifi.WifiManager
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Collections
@@ -12,22 +11,12 @@ object NetworkUtils {
 
     fun getLocalIpAddress(context: Context): String {
         try {
-            val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-            if (wifiManager != null && wifiManager.isWifiEnabled) {
-                val ipAddress = wifiManager.connectionInfo.ipAddress
-                if (ipAddress != 0) {
-                    return String.format(
-                        "%d.%d.%d.%d",
-                        ipAddress and 0xff,
-                        ipAddress shr 8 and 0xff,
-                        ipAddress shr 16 and 0xff,
-                        ipAddress shr 24 and 0xff
-                    )
-                }
-            }
-
             val interfaces = Collections.list(NetworkInterface.getNetworkInterfaces())
-            for (intf in interfaces) {
+            val sorted = interfaces.sortedByDescending {
+                it.name.startsWith("wlan") || it.name.startsWith("eth")
+            }
+            for (intf in sorted) {
+                if (!intf.isUp || intf.isLoopback) continue
                 val addrs = Collections.list(intf.inetAddresses)
                 for (addr in addrs) {
                     if (!addr.isLoopbackAddress && addr is Inet4Address) {

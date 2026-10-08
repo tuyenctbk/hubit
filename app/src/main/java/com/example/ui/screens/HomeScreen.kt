@@ -108,467 +108,524 @@ fun HomeScreen(
         label = "pulseAlpha"
     )
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
-    ) {
-        // Live Background Optimization Service Indicator
-        if (optProgress.isRunning || optProgress.isCompleted) {
-            item {
-                BackgroundOptimizationProgressCard(
-                    progress = optProgress,
-                    onDismiss = { viewModel.dismissOptimizationProgress() }
-                )
-            }
-        }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWideScreen = maxWidth >= 600.dp
 
-        // Hero Web Bridge Card
-        item {
-            Card(
+        if (isWideScreen) {
+            // Android TV / Tablet Landscape: Balanced 2-Column Responsive Layout
+            LazyColumn(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .border(1.dp, CyanPrimary.copy(alpha = 0.5f), RoundedCornerShape(20.dp)),
-                colors = CardDefaults.cardColors(containerColor = DarkSurface)
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    Color(0xFF0F172A),
-                                    Color(0xFF1E1B4B),
-                                    Color(0xFF0284C7).copy(alpha = 0.3f)
-                                )
-                            )
-                        )
-                        .padding(24.dp)
-                ) {
-                    Column {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (isServerRunning) EmeraldTertiary.copy(alpha = if (isServerRunning) pulseAlpha * 0.4f else 0.2f) else Color.Red.copy(alpha = 0.2f),
-                                    modifier = Modifier.padding(end = 10.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .padding(8.dp)
-                                            .size(10.dp)
-                                            .background(
-                                                color = if (isServerRunning) EmeraldTertiary.copy(alpha = pulseAlpha) else Color.Red,
-                                                shape = CircleShape
-                                            )
-                                    )
-                                }
-                                Text(
-                                    text = if (isServerRunning) stringResource(R.string.bridge_status_running) else stringResource(R.string.bridge_status_stopped),
-                                    color = if (isServerRunning) EmeraldTertiary else Color.Red,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.sp
-                                )
-                            }
-
-                            Row {
-                                IconButton(onClick = { viewModel.refreshNetworkInfo() }) {
-                                    Icon(Icons.Default.Refresh, contentDescription = "Refresh IP", tint = TextSecondary)
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Text(
-                            text = stringResource(R.string.bridge_hero_desc),
-                            color = TextSecondary,
-                            fontSize = 14.sp
-                        )
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        BoxWithConstraints(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
-                        ) {
-                            val isCompact = maxWidth < 500.dp
-                            val isSmall = maxWidth < 360.dp
-
-                            if (isCompact) {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Text(
-                                        text = webDashboardUrl,
-                                        color = CyanPrimary,
-                                        fontSize = if (isSmall) 18.sp else 21.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 0.5.sp
-                                    )
-                                    Button(
-                                        onClick = { onNavigateTab(1) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("home_open_qr_button")
-                                            .dpadFocusable()
-                                    ) {
-                                        Icon(Icons.Default.QrCode, contentDescription = "QR Code Icon", tint = Color.Black)
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(stringResource(R.string.bridge_btn_open), color = Color.Black, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            } else {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = webDashboardUrl,
-                                        color = CyanPrimary,
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = 0.5.sp,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Button(
-                                        onClick = { onNavigateTab(1) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary),
-                                        modifier = Modifier
-                                            .testTag("home_open_qr_button")
-                                            .dpadFocusable()
-                                    ) {
-                                        Icon(Icons.Default.QrCode, contentDescription = "QR Code Icon", tint = Color.Black)
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(stringResource(R.string.bridge_btn_open), color = Color.Black, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Text(
-                            text = stringResource(R.string.bridge_hero_title),
-                            color = Color(0xFF94A3B8),
-                            fontSize = 13.sp
+                // Background Optimization Banner
+                if (optProgress.isRunning || optProgress.isCompleted) {
+                    item {
+                        BackgroundOptimizationProgressCard(
+                            progress = optProgress,
+                            onDismiss = { viewModel.dismissOptimizationProgress() }
                         )
                     }
                 }
+
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        // Left Column: The Bridge Controller & Recent Transfer Activity
+                        Column(
+                            modifier = Modifier.weight(1.05f),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            HeroWebBridgeCardContent(
+                                isServerRunning = isServerRunning,
+                                pulseAlpha = pulseAlpha,
+                                localIp = localIp,
+                                webDashboardUrl = webDashboardUrl,
+                                onNavigateTab = onNavigateTab,
+                                onRefreshIp = { viewModel.refreshNetworkInfo() }
+                            )
+
+                            RecentItemSectionContent(
+                                latestItem = latestItem,
+                                onPlayVideo = { title, path -> viewModel.playVideo(title, path) },
+                                onInstallApk = { path -> viewModel.installApkFile(path) },
+                                onDownloadLink = { url -> viewModel.downloadUrl(url) }
+                            )
+                        }
+
+                        // Right Column: System Telemetry & Active Downloads
+                        Column(
+                            modifier = Modifier.weight(0.95f),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            SystemHealthSectionContent(
+                                memoryInfo = memoryInfo,
+                                onBoostRam = { viewModel.boostRam() },
+                                onCleanCache = { viewModel.cleanCache() }
+                            )
+
+                            if (activeDownloads.isNotEmpty()) {
+                                ActiveDownloadsSectionContent(
+                                    activeDownloads = activeDownloads,
+                                    onNavigateTab = onNavigateTab
+                                )
+                            }
+                        }
+                    }
+                }
             }
-        }
+        } else {
+            // Mobile Portrait: Clean Single-Column Adaptive Layout
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Live Background Optimization Service Indicator
+                if (optProgress.isRunning || optProgress.isCompleted) {
+                    item {
+                        BackgroundOptimizationProgressCard(
+                            progress = optProgress,
+                            onDismiss = { viewModel.dismissOptimizationProgress() }
+                        )
+                    }
+                }
 
-        // Section: Vừa nhận (Contextual Action Card)
-        item {
-            Column {
-                Text(
-                    text = "⚡ " + stringResource(R.string.bridge_history_title, 1),
-                    color = CyanPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
+                // Hero Web Bridge Card
+                item {
+                    HeroWebBridgeCardContent(
+                        isServerRunning = isServerRunning,
+                        pulseAlpha = pulseAlpha,
+                        localIp = localIp,
+                        webDashboardUrl = webDashboardUrl,
+                        onNavigateTab = onNavigateTab,
+                        onRefreshIp = { viewModel.refreshNetworkInfo() }
+                    )
+                }
 
-                if (latestItem != null) {
-                    RecentItemContextCard(
-                        item = latestItem!!,
+                // Universal Clipboard / Recent Sideload Activity
+                item {
+                    RecentItemSectionContent(
+                        latestItem = latestItem,
                         onPlayVideo = { title, path -> viewModel.playVideo(title, path) },
                         onInstallApk = { path -> viewModel.installApkFile(path) },
                         onDownloadLink = { url -> viewModel.downloadUrl(url) }
                     )
-                } else {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Icon(Icons.Default.Wifi, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(36.dp))
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(stringResource(R.string.bridge_history_empty), color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                            Text(stringResource(R.string.bridge_qr_hint), color = TextSecondary, fontSize = 12.sp)
-                        }
+                }
+
+                // Active Downloads Overview
+                if (activeDownloads.isNotEmpty()) {
+                    item {
+                        ActiveDownloadsSectionContent(
+                            activeDownloads = activeDownloads,
+                            onNavigateTab = onNavigateTab
+                        )
                     }
+                }
+
+                // Real-Time System Status & Telemetry Card
+                item {
+                    SystemHealthSectionContent(
+                        memoryInfo = memoryInfo,
+                        onBoostRam = { viewModel.boostRam() },
+                        onCleanCache = { viewModel.cleanCache() }
+                    )
                 }
             }
         }
+    }
+}
 
-        // Section: Active Downloads Overview
-        if (activeDownloads.isNotEmpty()) {
-            item {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+@Composable
+fun HeroWebBridgeCardContent(
+    isServerRunning: Boolean,
+    pulseAlpha: Float,
+    localIp: String,
+    webDashboardUrl: String,
+    onNavigateTab: (Int) -> Unit,
+    onRefreshIp: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .border(1.dp, CyanPrimary.copy(alpha = 0.5f), RoundedCornerShape(20.dp)),
+        colors = CardDefaults.cardColors(containerColor = DarkSurface)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color(0xFF0F172A),
+                            Color(0xFF1E1B4B),
+                            Color(0xFF0284C7).copy(alpha = 0.3f)
+                        )
+                    )
+                )
+                .padding(20.dp)
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isServerRunning) EmeraldTertiary.copy(alpha = if (isServerRunning) pulseAlpha * 0.4f else 0.2f) else Color.Red.copy(alpha = 0.2f),
+                            modifier = Modifier.padding(end = 10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(8.dp)
+                                    .size(10.dp)
+                                    .background(
+                                        color = if (isServerRunning) EmeraldTertiary.copy(alpha = pulseAlpha) else Color.Red,
+                                        shape = CircleShape
+                                    )
+                            )
+                        }
                         Text(
-                            text = "🚀 " + stringResource(R.string.fetcher_active_tasks_title, activeDownloads.size),
-                            color = AccentOrange,
-                            fontSize = 14.sp,
+                            text = if (isServerRunning) stringResource(R.string.bridge_status_running) else stringResource(R.string.bridge_status_stopped),
+                            color = if (isServerRunning) EmeraldTertiary else Color.Red,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp
                         )
-                        OutlinedButton(onClick = { onNavigateTab(2) }) {
-                            Text(stringResource(R.string.quick_action_fetcher), color = AccentOrange, fontSize = 12.sp)
-                        }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    activeDownloads.forEach { download ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(download.title, color = TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1)
-                                    Text(download.downloadSpeed, color = CyanPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                LinearProgressIndicator(
-                                    progress = { download.progress / 100f },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(8.dp)
-                                        .clip(RoundedCornerShape(4.dp)),
-                                    color = CyanPrimary,
-                                    trackColor = DarkBorder
-                                )
-                            }
+                    Row {
+                        IconButton(onClick = onRefreshIp) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Refresh IP", tint = TextSecondary)
                         }
                     }
                 }
-            }
-        }
 
-        // Section: System Health Metrics & Quick Optimizers
-        item {
-            Column {
+                Spacer(modifier = Modifier.height(10.dp))
+
                 Text(
-                    text = "🛠 " + stringResource(R.string.system_status_title),
-                    color = CyanPrimary,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp,
-                    modifier = Modifier.padding(bottom = 12.dp)
+                    text = stringResource(R.string.bridge_hero_desc),
+                    color = TextSecondary,
+                    fontSize = 13.sp
                 )
 
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    if (maxWidth < 500.dp) {
+                Spacer(modifier = Modifier.height(10.dp))
+
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    val isCompact = maxWidth < 480.dp
+                    val isSmall = maxWidth < 360.dp
+
+                    if (isCompact) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            // RAM Card
-                            Card(
+                            Text(
+                                text = webDashboardUrl,
+                                color = CyanPrimary,
+                                fontSize = if (isSmall) 17.sp else 19.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.5.sp
+                            )
+                            Button(
+                                onClick = { onNavigateTab(1) },
+                                colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { viewModel.boostRam() },
-                                colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                                shape = RoundedCornerShape(16.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder)
+                                    .testTag("home_open_qr_button")
+                                    .dpadFocusable()
                             ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Default.Speed, contentDescription = null, tint = CyanPrimary)
-                                        Text(stringResource(R.string.system_ram_label), color = TextSecondary, fontSize = 12.sp)
-                                    }
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    val ramUsed = memoryInfo?.usedRamMb ?: 1850
-                                    val ramTotal = memoryInfo?.totalRamMb ?: 3000
-                                    Text("${ramUsed}MB / ${ramTotal}MB", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    LinearProgressIndicator(
-                                        progress = { (memoryInfo?.ramUsagePercent ?: 62) / 100f },
-                                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                                        color = if ((memoryInfo?.ramUsagePercent ?: 62) > 80) Color.Red else CyanPrimary,
-                                        trackColor = DarkBorder
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Button(
-                                        onClick = { viewModel.boostRam() },
-                                        colors = ButtonDefaults.buttonColors(containerColor = IndigoSecondary),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .dpadFocusable()
-                                    ) {
-                                        Icon(Icons.Default.RocketLaunch, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(stringResource(R.string.optimizer_btn_boost), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-
-                            // Storage Card
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { viewModel.cleanCache() },
-                                colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                                shape = RoundedCornerShape(16.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder)
-                            ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Default.CleaningServices, contentDescription = null, tint = EmeraldTertiary)
-                                        Text(stringResource(R.string.system_storage_label), color = TextSecondary, fontSize = 12.sp)
-                                    }
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    val usedGb = memoryInfo?.usedStorageGb ?: 8.4
-                                    val totalGb = memoryInfo?.totalStorageGb ?: 16.0
-                                    Text("${usedGb}GB / ${totalGb}GB", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    LinearProgressIndicator(
-                                        progress = { (memoryInfo?.storageUsagePercent ?: 52) / 100f },
-                                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                                        color = EmeraldTertiary,
-                                        trackColor = DarkBorder
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Button(
-                                        onClick = { viewModel.cleanCache() },
-                                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .dpadFocusable()
-                                    ) {
-                                        Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(stringResource(R.string.optimizer_btn_clean_cache), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
+                                Icon(Icons.Default.QrCode, contentDescription = "QR Code Icon", tint = Color.Black)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.bridge_btn_open), color = Color.Black, fontWeight = FontWeight.Bold)
                             }
                         }
                     } else {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            // RAM Card
-                            Card(
+                            Text(
+                                text = webDashboardUrl,
+                                color = CyanPrimary,
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 0.5.sp,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Button(
+                                onClick = { onNavigateTab(1) },
+                                colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary),
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { viewModel.boostRam() },
-                                colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                                shape = RoundedCornerShape(16.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder)
+                                    .testTag("home_open_qr_button")
+                                    .dpadFocusable()
                             ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Default.Speed, contentDescription = null, tint = CyanPrimary)
-                                        Text(stringResource(R.string.system_ram_label), color = TextSecondary, fontSize = 12.sp)
-                                    }
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    val ramUsed = memoryInfo?.usedRamMb ?: 1850
-                                    val ramTotal = memoryInfo?.totalRamMb ?: 3000
-                                    Text("${ramUsed}MB / ${ramTotal}MB", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    LinearProgressIndicator(
-                                        progress = { (memoryInfo?.ramUsagePercent ?: 62) / 100f },
-                                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                                        color = if ((memoryInfo?.ramUsagePercent ?: 62) > 80) Color.Red else CyanPrimary,
-                                        trackColor = DarkBorder
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Button(
-                                        onClick = { viewModel.boostRam() },
-                                        colors = ButtonDefaults.buttonColors(containerColor = IndigoSecondary),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .dpadFocusable()
-                                    ) {
-                                        Icon(Icons.Default.RocketLaunch, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(stringResource(R.string.optimizer_btn_boost), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
-
-                            // Storage Card
-                            Card(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { viewModel.cleanCache() },
-                                colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                                shape = RoundedCornerShape(16.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder)
-                            ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(Icons.Default.CleaningServices, contentDescription = null, tint = EmeraldTertiary)
-                                        Text(stringResource(R.string.system_storage_label), color = TextSecondary, fontSize = 12.sp)
-                                    }
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    val usedGb = memoryInfo?.usedStorageGb ?: 8.4
-                                    val totalGb = memoryInfo?.totalStorageGb ?: 16.0
-                                    Text("${usedGb}GB / ${totalGb}GB", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    LinearProgressIndicator(
-                                        progress = { (memoryInfo?.storageUsagePercent ?: 52) / 100f },
-                                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                                        color = EmeraldTertiary,
-                                        trackColor = DarkBorder
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Button(
-                                        onClick = { viewModel.cleanCache() },
-                                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .dpadFocusable()
-                                    ) {
-                                        Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(stringResource(R.string.optimizer_btn_clean_cache), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                    }
-                                }
+                                Icon(Icons.Default.QrCode, contentDescription = "QR Code Icon", tint = Color.Black)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.bridge_btn_open), color = Color.Black, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = stringResource(R.string.bridge_hero_title),
+                    color = Color(0xFF94A3B8),
+                    fontSize = 12.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun RecentItemSectionContent(
+    latestItem: HubItemEntity?,
+    onPlayVideo: (String, String) -> Unit,
+    onInstallApk: (String) -> Unit,
+    onDownloadLink: (String) -> Unit
+) {
+    Column {
+        Text(
+            text = "⚡ " + stringResource(R.string.bridge_history_title, if (latestItem != null) 1 else 0),
+            color = CyanPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+
+        if (latestItem != null) {
+            RecentItemContextCard(
+                item = latestItem,
+                onPlayVideo = onPlayVideo,
+                onInstallApk = onInstallApk,
+                onDownloadLink = onDownloadLink
+            )
+        } else {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(Icons.Default.Wifi, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(32.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(stringResource(R.string.bridge_history_empty), color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text(stringResource(R.string.bridge_qr_hint), color = TextSecondary, fontSize = 11.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ActiveDownloadsSectionContent(
+    activeDownloads: List<HubItemEntity>,
+    onNavigateTab: (Int) -> Unit
+) {
+    Column {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "🚀 " + stringResource(R.string.fetcher_active_tasks_title, activeDownloads.size),
+                color = AccentOrange,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp
+            )
+            OutlinedButton(onClick = { onNavigateTab(2) }) {
+                Text(stringResource(R.string.quick_action_fetcher), color = AccentOrange, fontSize = 11.sp)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        activeDownloads.forEach { download ->
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(download.title, color = TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1, fontSize = 13.sp)
+                        Text(download.downloadSpeed, color = CyanPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { download.progress / 100f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = CyanPrimary,
+                        trackColor = DarkBorder
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SystemHealthSectionContent(
+    memoryInfo: com.example.data.model.SystemMemoryInfo?,
+    onBoostRam: () -> Unit,
+    onCleanCache: () -> Unit
+) {
+    Column {
+        Text(
+            text = "🛠 " + stringResource(R.string.system_status_title),
+            color = CyanPrimary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 1.sp,
+            modifier = Modifier.padding(bottom = 10.dp)
+        )
+
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            if (maxWidth < 420.dp) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    RamStatusCard(memoryInfo, onBoostRam, modifier = Modifier.fillMaxWidth())
+                    StorageStatusCard(memoryInfo, onCleanCache, modifier = Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    RamStatusCard(memoryInfo, onBoostRam, modifier = Modifier.weight(1f))
+                    StorageStatusCard(memoryInfo, onCleanCache, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun RamStatusCard(
+    memoryInfo: com.example.data.model.SystemMemoryInfo?,
+    onBoostRam: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.clickable { onBoostRam() },
+        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Speed, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(20.dp))
+                Text(stringResource(R.string.system_ram_label), color = TextSecondary, fontSize = 11.sp)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            val ramUsed = memoryInfo?.usedRamMb ?: 1850
+            val ramTotal = memoryInfo?.totalRamMb ?: 3000
+            Text("${ramUsed}MB / ${ramTotal}MB", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Spacer(modifier = Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { (memoryInfo?.ramUsagePercent ?: 62) / 100f },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                color = if ((memoryInfo?.ramUsagePercent ?: 62) > 80) Color.Red else CyanPrimary,
+                trackColor = DarkBorder
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Button(
+                onClick = onBoostRam,
+                colors = ButtonDefaults.buttonColors(containerColor = IndigoSecondary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .dpadFocusable()
+            ) {
+                Icon(Icons.Default.RocketLaunch, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(stringResource(R.string.optimizer_btn_boost), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+fun StorageStatusCard(
+    memoryInfo: com.example.data.model.SystemMemoryInfo?,
+    onCleanCache: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier.clickable { onCleanCache() },
+        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.CleaningServices, contentDescription = null, tint = EmeraldTertiary, modifier = Modifier.size(20.dp))
+                Text(stringResource(R.string.system_storage_label), color = TextSecondary, fontSize = 11.sp)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            val usedGb = memoryInfo?.usedStorageGb ?: 8.4
+            val totalGb = memoryInfo?.totalStorageGb ?: 16.0
+            Text("${usedGb}GB / ${totalGb}GB", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Spacer(modifier = Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { (memoryInfo?.storageUsagePercent ?: 52) / 100f },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                color = EmeraldTertiary,
+                trackColor = DarkBorder
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Button(
+                onClick = onCleanCache,
+                colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .dpadFocusable()
+            ) {
+                Icon(Icons.Default.CleaningServices, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(stringResource(R.string.optimizer_btn_clean_cache), fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
