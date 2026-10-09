@@ -75,3 +75,9 @@ scripts/
 .DS_Store
 Thumbs.db
 /captures
+recordings/
+*.mp4
+*.webm
+*.mov
+*.mkv
+

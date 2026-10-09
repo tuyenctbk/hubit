@@ -359,9 +359,6 @@ class LocalWebDashboardServer(
         .status-toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #10b981; color: #fff; padding: 10px 20px; border-radius: 20px; font-weight: 600; font-size: 13px; display: none; box-shadow: 0 4px 15px rgba(0,0,0,0.5); z-index: 100; text-align: center; max-width: 90%; }
         .progress-bar-container { display: none; margin-top: 12px; background: #1e293b; border-radius: 8px; overflow: hidden; height: 8px; }
         .progress-bar-fill { background: linear-gradient(90deg, #00e5ff, #10b981); height: 100%; width: 0%; transition: width 0.2s; }
-        .presets-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-        .chip { background: #1e293b; border: 1px solid #334155; color: #94a3b8; font-size: 11px; font-weight: 600; padding: 5px 10px; border-radius: 12px; cursor: pointer; }
-        .chip:hover { color: #00e5ff; border-color: #00e5ff; }
     </style>
 </head>
 <body>
@@ -391,10 +388,6 @@ class LocalWebDashboardServer(
         <div class="input-group">
             <input type="text" id="urlInput" placeholder="Dán link http(s):// file hoặc mp4, apk...">
             <button onclick="sendUrl()">Tải về</button>
-        </div>
-        <div class="presets-row">
-            <span class="chip" onclick="setPreset('https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4')">🎬 Sample Video</span>
-            <span class="chip" onclick="setPreset('https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8')">📺 IPTV Playlist</span>
         </div>
     </div>
 
@@ -448,12 +441,6 @@ class LocalWebDashboardServer(
             t.style.background = isError ? '#f43f5e' : '#10b981';
             t.style.display = 'block';
             setTimeout(() => { t.style.display = 'none'; }, 3000);
-        }
-
-        function setPreset(url) {
-            vibratePhone();
-            document.getElementById('urlInput').value = url;
-            showToast('Đã chọn link mẫu');
         }
 
         function uploadSelectedFile(file) {

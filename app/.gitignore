@@ -6,4 +6,6 @@
 *.sh
 *.log
 *.hprof
+*.mp4
+*.webm
 output-metadata.json

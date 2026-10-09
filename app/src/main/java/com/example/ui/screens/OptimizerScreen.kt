@@ -80,14 +80,14 @@ fun OptimizerScreen(viewModel: HubitViewModel) {
 
     val installedApkResiduals = allItems.filter { it.type == "APK" }
 
-    val targetRamPercent = (memoryInfo?.ramUsagePercent ?: 62) / 100f
+    val targetRamPercent = (memoryInfo?.ramUsagePercent ?: 0) / 100f
     val animatedRamPercent by animateFloatAsState(
         targetValue = targetRamPercent,
         animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing),
         label = "ramUsagePercent"
     )
 
-    val targetStoragePercent = (memoryInfo?.storageUsagePercent ?: 52) / 100f
+    val targetStoragePercent = (memoryInfo?.storageUsagePercent ?: 0) / 100f
     val animatedStoragePercent by animateFloatAsState(
         targetValue = targetStoragePercent,
         animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing),
@@ -146,7 +146,7 @@ fun OptimizerScreen(viewModel: HubitViewModel) {
                 ) {
                     item {
                         OneClickBoostersCard(
-                            cacheSizeMb = memoryInfo?.cacheSizeMb ?: 380,
+                            cacheSizeMb = memoryInfo?.cacheSizeMb ?: 0L,
                             onBoostRam = { viewModel.boostRam() },
                             onCleanCache = { viewModel.cleanCache() }
                         )
@@ -195,7 +195,7 @@ fun OptimizerScreen(viewModel: HubitViewModel) {
 
                 item {
                     OneClickBoostersCard(
-                        cacheSizeMb = memoryInfo?.cacheSizeMb ?: 380,
+                        cacheSizeMb = memoryInfo?.cacheSizeMb ?: 0L,
                         onBoostRam = { viewModel.boostRam() },
                         onCleanCache = { viewModel.cleanCache() }
                     )

@@ -903,19 +903,6 @@ private fun detectStorageDrives(context: Context): List<StorageDrive> {
     // Hubit downloads dir
     val hubitDir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Hubit")
     if (!hubitDir.exists()) hubitDir.mkdirs()
-    val existing = hubitDir.listFiles()
-    if (existing == null || existing.isEmpty()) {
-        try {
-            File(hubitDir, "Kiem_Hiep_3D_v2.4.apk").writeBytes(ByteArray(1024 * 50))
-            File(hubitDir, "Trailer_Phim_Bom_Tan_4K.mp4").writeBytes(ByteArray(1024 * 150))
-            File(hubitDir, "Danh_Sach_Kenh_IPTV.m3u").writeText("#EXTINF:-1,VTV1 HD\nhttps://example.com/vtv1.m3u8\n")
-            File(hubitDir, "Ca_Khuc_Bat_Hu.mp3").writeBytes(ByteArray(1024 * 30))
-            File(hubitDir, "Phim_Bo").mkdirs()
-            File(hubitDir, "Ung_Dung_TV").mkdirs()
-        } catch (e: Exception) {
-            // Ignored
-        }
-    }
     drives.add(StorageDrive(context.getString(R.string.settings_storage_internal_hubit), hubitDir.absolutePath, Icons.Default.Download, false))
 
     // Internal primary storage

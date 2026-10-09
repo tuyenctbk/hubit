@@ -65,7 +65,7 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
     private val _fetcherSubTab = MutableStateFlow(0)
     val fetcherSubTab: StateFlow<Int> = _fetcherSubTab.asStateFlow()
 
-    private val _localIpAddress = MutableStateFlow("192.168.1.105")
+    private val _localIpAddress = MutableStateFlow("127.0.0.1")
     val localIpAddress: StateFlow<String> = _localIpAddress.asStateFlow()
 
     private val _isServerRunning = MutableStateFlow(false)
@@ -102,26 +102,7 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
     val diskAnalysis: StateFlow<DiskAnalysisResult> = _diskAnalysis.asStateFlow()
 
     private val networkShareManager = NetworkShareManager()
-    private val _networkShares = MutableStateFlow<List<NetworkShareConfig>>(
-        listOf(
-            NetworkShareConfig(
-                name = "PC Phim & Nhạc Gia Đình",
-                protocol = "FTP",
-                host = "192.168.1.100",
-                port = 21,
-                username = "tv",
-                basePath = "/Media"
-            ),
-            NetworkShareConfig(
-                name = "Ổ cứng Mạng NAS Synology",
-                protocol = "FTP",
-                host = "192.168.1.200",
-                port = 2121,
-                username = "anonymous",
-                basePath = "/Movies"
-            )
-        )
-    )
+    private val _networkShares = MutableStateFlow<List<NetworkShareConfig>>(emptyList())
     val networkShares: StateFlow<List<NetworkShareConfig>> = _networkShares.asStateFlow()
 
     private val _activeShareFiles = MutableStateFlow<List<NetworkFileItem>>(emptyList())
@@ -145,57 +126,6 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (appSettings.value.autoOptimizeEnabled && appSettings.value.autoOptimizeSchedule == "STARTUP") {
                 runCatching { optimizer.runBackgroundOptimization() }
-            }
-        }
-
-        // Seed initial items if DB is empty
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                if (dao.getItemCount() == 0) {
-                    val demoList = listOf(
-                        HubItemEntity(
-                            title = "Kiem_Hiep_3D_v2.4.apk",
-                            type = "APK",
-                            pathOrUrl = "/storage/emulated/0/Download/Hubit/Kiem_Hiep_3D_v2.4.apk",
-                            fileSize = 48500000L,
-                            receivedSource = "WEB_DASHBOARD",
-                            status = "COMPLETED"
-                        ),
-                        HubItemEntity(
-                            title = "Trailer_Phim_Bom_Tan_4K.mp4",
-                            type = "VIDEO",
-                            pathOrUrl = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-                            fileSize = 158000000L,
-                            receivedSource = "DOWNLOADER",
-                            status = "COMPLETED"
-                        ),
-                        HubItemEntity(
-                            title = "VTV1 HD (Kênh Tin Tức)",
-                            type = "IPTV",
-                            pathOrUrl = "https://play.contentvn.com/live/vtv1/index.m3u8",
-                            fileSize = 0L,
-                            receivedSource = "IPTV|VTV|https://img.upanh.tv/2023/11/02/vtv1_logo.png",
-                            status = "COMPLETED"
-                        ),
-                        HubItemEntity(
-                            title = "VTV3 HD (Kênh Giải Trí)",
-                            type = "IPTV",
-                            pathOrUrl = "https://play.contentvn.com/live/vtv3/index.m3u8",
-                            fileSize = 0L,
-                            receivedSource = "IPTV|VTV|https://img.upanh.tv/2023/11/02/vtv3_logo.png",
-                            status = "COMPLETED"
-                        ),
-                        HubItemEntity(
-                            title = "VTV6 HD (Kênh Thể Thao)",
-                            type = "IPTV",
-                            pathOrUrl = "https://play.contentvn.com/live/vtv6/index.m3u8",
-                            fileSize = 0L,
-                            receivedSource = "IPTV|VTV|https://img.upanh.tv/2023/11/02/vtv6_logo.png",
-                            status = "COMPLETED"
-                        )
-                    )
-                    demoList.forEach { dao.insertItem(it) }
-                }
             }
         }
     }

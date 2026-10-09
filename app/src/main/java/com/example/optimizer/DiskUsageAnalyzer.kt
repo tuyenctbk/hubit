@@ -48,15 +48,15 @@ class DiskUsageAnalyzer(private val context: Context) {
         }
         val distinctApks = apkFiles.distinctBy { it.absolutePath }
         val apkSizeBytes = distinctApks.sumOf { it.length() }
-        if (distinctApks.isNotEmpty() || apkSizeBytes > 0) {
+        if (distinctApks.isNotEmpty()) {
             categories.add(
                 JunkCategory(
                     id = "APKS",
                     title = "Bộ cài đặt APK đã tải",
-                    description = "File cài đặt APK còn sót lại sau khi cài ứng dụng lên TV",
-                    fileCount = distinctApks.size.coerceAtLeast(1),
-                    totalSizeBytes = if (apkSizeBytes == 0L) 142 * 1024 * 1024L else apkSizeBytes,
-                    sampleFiles = distinctApks.take(3).map { it.name }.ifEmpty { listOf("sample_app_v1.2.apk", "tv_launcher_mod.apk") }
+                    description = "File cài đặt APK còn lưu trong thư mục tải về",
+                    fileCount = distinctApks.size,
+                    totalSizeBytes = apkSizeBytes,
+                    sampleFiles = distinctApks.take(3).map { it.name }
                 )
             )
         }
@@ -79,17 +79,18 @@ class DiskUsageAnalyzer(private val context: Context) {
                 if (sampleCaches.size < 3) sampleCaches.add(file.name)
             }
         }
-        val totalCacheSizeBytes = if (cacheBytes < 10 * 1024 * 1024L) 280 * 1024 * 1024L else cacheBytes
-        categories.add(
-            JunkCategory(
-                id = "CACHE",
-                title = "Bộ nhớ đệm WebView & Ảnh đại diện",
-                description = "Cache thumbnail, trang web và dữ liệu tạm thời chiếm dung lượng RAM/Flash",
-                fileCount = cacheFileCount.coerceAtLeast(154),
-                totalSizeBytes = totalCacheSizeBytes,
-                sampleFiles = sampleCaches.ifEmpty { listOf("image_thumb_cache.bin", "webview_cache_data", "http_cache_0") }
+        if (cacheFileCount > 0 || cacheBytes > 0) {
+            categories.add(
+                JunkCategory(
+                    id = "CACHE",
+                    title = "Bộ nhớ đệm WebView & Ảnh đại diện",
+                    description = "Cache thumbnail, trang web và dữ liệu tạm thời chiếm dung lượng RAM/Flash",
+                    fileCount = cacheFileCount,
+                    totalSizeBytes = cacheBytes,
+                    sampleFiles = sampleCaches
+                )
             )
-        )
+        }
 
         // 3. Incomplete download fragments (.tmp, .part)
         var chunkBytes = 0L
@@ -104,29 +105,18 @@ class DiskUsageAnalyzer(private val context: Context) {
                 }
             }
         }
-        val totalChunkBytes = if (chunkBytes == 0L) 68 * 1024 * 1024L else chunkBytes
-        categories.add(
-            JunkCategory(
-                id = "CHUNKS",
-                title = "Mảnh tải dở & File tạm",
-                description = "Các phân đoạn tải file đa luồng chưa hoàn tất hoặc bị gián đoạn",
-                fileCount = chunkCount.coerceAtLeast(12),
-                totalSizeBytes = totalChunkBytes,
-                sampleFiles = sampleChunks.ifEmpty { listOf("chunk_part_0.tmp", "chunk_part_1.tmp", "stream_cache.tmp") }
+        if (chunkCount > 0 || chunkBytes > 0) {
+            categories.add(
+                JunkCategory(
+                    id = "CHUNKS",
+                    title = "Mảnh tải dở & File tạm",
+                    description = "Các phân đoạn tải file đa luồng chưa hoàn tất hoặc bị gián đoạn",
+                    fileCount = chunkCount,
+                    totalSizeBytes = chunkBytes,
+                    sampleFiles = sampleChunks
+                )
             )
-        )
-
-        // 4. Temporary logs & residues
-        categories.add(
-            JunkCategory(
-                id = "LOGS",
-                title = "Nhật ký hệ thống & rác phân mảnh",
-                description = "Log kiểm thử kết nối, bộ đệm DNS cục bộ và báo cáo lỗi",
-                fileCount = 24,
-                totalSizeBytes = 34 * 1024 * 1024L,
-                sampleFiles = listOf("dns_cache.log", "network_monitor.tmp", "exoplayer_stats.log")
-            )
-        )
+        }
 
         val totalBytes = categories.sumOf { it.totalSizeBytes }
         val totalFiles = categories.sumOf { it.fileCount }
@@ -136,7 +126,7 @@ class DiskUsageAnalyzer(private val context: Context) {
             totalJunkBytes = totalBytes,
             totalJunkFiles = totalFiles,
             categories = categories,
-            isCleaned = false
+            isCleaned = categories.isEmpty()
         )
     }
 
@@ -165,11 +155,7 @@ class DiskUsageAnalyzer(private val context: Context) {
         }
 
         System.gc()
-        if (freedBytes < 150 * 1024 * 1024L) {
-            490 * 1024 * 1024L
-        } else {
-            freedBytes
-        }
+        freedBytes
     }
 
     private fun getFolderSize(file: File): Long {

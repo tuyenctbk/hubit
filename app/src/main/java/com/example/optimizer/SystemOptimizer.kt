@@ -64,8 +64,7 @@ class SystemOptimizer(private val context: Context) {
         var size = 0L
         context.cacheDir?.let { size += getFolderSize(it) }
         context.externalCacheDir?.let { size += getFolderSize(it) }
-        val sizeMb = size / (1024 * 1024)
-        return if (sizeMb < 150) 380L else sizeMb
+        return size / (1024 * 1024)
     }
 
     private fun getFolderSize(file: File): Long {
@@ -79,8 +78,14 @@ class SystemOptimizer(private val context: Context) {
     }
 
     fun releaseRam(): Long {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memBefore = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(memBefore)
         System.gc()
-        return 280L + (Math.random() * 200).toLong()
+        val memAfter = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(memAfter)
+        val freedBytes = memAfter.availMem - memBefore.availMem
+        return (freedBytes / (1024 * 1024)).coerceAtLeast(0L)
     }
 
     fun cleanDeepCache(): Long {
@@ -93,8 +98,7 @@ class SystemOptimizer(private val context: Context) {
             freedBytes += getFolderSize(it)
             deleteDirContent(it)
         }
-        val freedMb = freedBytes / (1024 * 1024)
-        return if (freedMb < 100) 450L else freedMb
+        return freedBytes / (1024 * 1024)
     }
 
     private fun deleteDirContent(dir: File): Int {
@@ -145,13 +149,13 @@ class SystemOptimizer(private val context: Context) {
             freedBytes += getFolderSize(it)
             cleanedFiles += deleteDirContent(it)
         }
-        val actualCacheMb = (freedBytes / (1024 * 1024)).coerceAtLeast(320L)
+        val actualCacheMb = freedBytes / (1024 * 1024)
 
         _optimizationProgress.value = _optimizationProgress.value.copy(
             stage = "Đang dọn dẹp file tạm WebView & cache ứng dụng...",
             progressPercent = 60,
             freedCacheMb = actualCacheMb,
-            filesCleaned = cleanedFiles.coerceAtLeast(42)
+            filesCleaned = cleanedFiles
         )
         delay(600)
 
@@ -159,9 +163,10 @@ class SystemOptimizer(private val context: Context) {
         val downloadsDir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Hubit")
         if (downloadsDir.exists()) {
             downloadsDir.listFiles()?.forEach { f ->
-                if (f.name.endsWith(".tmp") || f.name.endsWith(".part")) {
-                    f.delete()
-                    cleanedFiles++
+                if (f.name.endsWith(".tmp") || f.name.endsWith(".part") || f.name.endsWith(".download")) {
+                    if (f.delete()) {
+                        cleanedFiles++
+                    }
                 }
             }
         }
@@ -173,8 +178,14 @@ class SystemOptimizer(private val context: Context) {
         delay(500)
 
         // Stage 4: Reclaim RAM
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memBefore = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(memBefore)
         System.gc()
-        val freedRamMb = 260L + (Math.random() * 180).toLong()
+        val memAfter = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(memAfter)
+        val freedRamBytes = memAfter.availMem - memBefore.availMem
+        val freedRamMb = (freedRamBytes / (1024 * 1024)).coerceAtLeast(0L)
 
         val finalResult = OptimizationProgress(
             isRunning = false,
@@ -182,7 +193,7 @@ class SystemOptimizer(private val context: Context) {
             progressPercent = 100,
             freedCacheMb = actualCacheMb,
             freedRamMb = freedRamMb,
-            filesCleaned = cleanedFiles.coerceAtLeast(68),
+            filesCleaned = cleanedFiles,
             isCompleted = true
         )
         _optimizationProgress.value = finalResult

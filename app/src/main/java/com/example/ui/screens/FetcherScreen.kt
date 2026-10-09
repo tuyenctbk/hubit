@@ -593,9 +593,9 @@ fun BrowserSubScreen(viewModel: HubitViewModel) {
 
     val bookmarks = listOf(
         "Google" to "https://www.google.com",
-        "APKPure" to "https://apkpure.net",
-        "FShare" to "https://www.fshare.vn",
-        "PhimMoi" to "https://phimmoichillv.net"
+        "Wikipedia" to "https://www.wikipedia.org",
+        "Archive" to "https://archive.org",
+        "GitHub" to "https://github.com"
     )
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -880,12 +880,11 @@ fun HubitBrowserStartDashboard(
     onSelectUrl: (String) -> Unit
 ) {
     val portals = listOf(
-        Triple("Google", "Web Search & Index", "https://www.google.com"),
-        Triple("APKPure", "TV Apps & Games (.apk)", "https://apkpure.net"),
-        Triple("FShare", "Fast Cloud Storage & ISO", "https://www.fshare.vn"),
-        Triple("PhimMoi", "M3U8 Streaming Videos", "https://phimmoichillv.net"),
-        Triple("Archive", "Public Domain Media", "https://archive.org"),
-        Triple("GitHub", "Open Source Software", "https://github.com")
+        Triple("Google", "Web Search & Information", "https://www.google.com"),
+        Triple("Wikipedia", "The Free Encyclopedia", "https://www.wikipedia.org"),
+        Triple("Archive.org", "Public Domain Media Library", "https://archive.org"),
+        Triple("GitHub", "Open Source Software & Code", "https://github.com"),
+        Triple("W3C", "Web Standards & Documentation", "https://www.w3.org")
     )
 
     LazyColumn(

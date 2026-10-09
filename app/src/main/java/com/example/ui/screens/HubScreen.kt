@@ -681,7 +681,7 @@ fun IptvLiveTvSubScreen(viewModel: HubitViewModel) {
     val allItems by viewModel.allHubItems.collectAsState()
     val iptvItems = allItems.filter { it.type == "IPTV" }
 
-    var m3uUrlInput by remember { mutableStateOf("https://iptv.live/vietnam.m3u") }
+    var m3uUrlInput by remember { mutableStateOf("") }
     var selectedGroup by remember { mutableStateOf("TẤT CẢ") }
 
     // Parse channel groups
