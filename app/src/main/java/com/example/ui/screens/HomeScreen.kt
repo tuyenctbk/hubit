@@ -53,6 +53,7 @@ fun HomeScreen(
     onNavigateTab: (Int) -> Unit
 ) {
     val localIp by viewModel.localIpAddress.collectAsState()
+    val isLanConnected by viewModel.isLanConnected.collectAsState()
     val isServerRunning by viewModel.isServerRunning.collectAsState()
     val allItems by viewModel.allHubItems.collectAsState()
     val favoriteUrls by viewModel.favoriteChannelUrls.collectAsState()
@@ -61,15 +62,19 @@ fun HomeScreen(
     val optProgress by viewModel.optimizationProgress.collectAsState()
     val settings by viewModel.appSettings.collectAsState()
 
-    val webDashboardUrl = viewModel.getBridgeDashboardUrl(localIp, settings)
-        .ifBlank { stringResource(R.string.bridge_offline_ip_placeholder) }
+    val hasValidLanIp = isLanConnected && localIp.isNotBlank()
+    val webDashboardUrl = if (hasValidLanIp) {
+        viewModel.getBridgeDashboardUrl(localIp, settings)
+    } else {
+        stringResource(R.string.bridge_offline_ip_placeholder)
+    }
     var previewImageItem by remember { mutableStateOf<HubItemEntity?>(null) }
 
     val pinnedFavorites = remember(allItems, favoriteUrls) {
         allItems.filter { it.type == "IPTV" && it.pathOrUrl in favoriteUrls }
     }
     val recentFeedItems = remember(allItems) {
-        allItems.filter { it.type != "IPTV" }.take(5)
+        allItems.filter { it.type != "IPTV" && it.status == "COMPLETED" }.take(5)
     }
 
     previewImageItem?.let { item ->
@@ -109,7 +114,7 @@ fun HomeScreen(
 
         item {
             HomeBridgeHeroCard(
-                isServerRunning = isServerRunning,
+                isServerRunning = isServerRunning && hasValidLanIp,
                 pulseAlpha = pulseAlpha,
                 pinEnabled = settings.bridgePinEnabled && settings.bridgePin.length == 4,
                 webDashboardUrl = webDashboardUrl,
@@ -178,8 +183,8 @@ fun HomeScreen(
                     ) {
                         Icon(Icons.Default.Wifi, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(36.dp))
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text(stringResource(R.string.bridge_history_empty), color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                        Text(stringResource(R.string.bridge_qr_hint), color = TextSecondary, fontSize = 12.sp)
+                        Text(stringResource(R.string.hub_empty_library), color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.hub_empty_library_hint), color = TextSecondary, fontSize = 12.sp)
                     }
                 }
             }

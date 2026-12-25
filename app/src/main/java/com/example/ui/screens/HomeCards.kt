@@ -136,7 +136,10 @@ fun HomeBridgeHeroCard(
                             }
                             Spacer(modifier = Modifier.width(6.dp))
                         }
-                        IconButton(onClick = onRefreshNetwork) {
+                        IconButton(
+                            onClick = onRefreshNetwork,
+                            modifier = Modifier.dpadFocusable(shape = CircleShape)
+                        ) {
                             Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.action_refresh), tint = TextSecondary)
                         }
                     }
@@ -312,7 +315,10 @@ fun HomeActiveDownloadsSection(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.sp
             )
-            OutlinedButton(onClick = onOpenFetcher) {
+            OutlinedButton(
+                onClick = onOpenFetcher,
+                modifier = Modifier.dpadFocusable()
+            ) {
                 Text(stringResource(R.string.quick_action_fetcher), color = AccentOrange, fontSize = 12.sp)
             }
         }

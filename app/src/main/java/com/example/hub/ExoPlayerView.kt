@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -135,7 +136,12 @@ fun ExoPlayerDialog(
     val trackSelector = remember { DefaultTrackSelector(context) }
 
     val exoPlayer = remember(videoUrlOrPath) {
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build()
         ExoPlayer.Builder(context)
+            .setAudioAttributes(audioAttributes, true)
             .setTrackSelector(trackSelector)
             .build()
             .apply {
@@ -483,6 +489,9 @@ fun ExoPlayerDialog(
                     }
                 },
                 update = { pv ->
+                    if (pv.player !== exoPlayer) {
+                        pv.player = exoPlayer
+                    }
                     pv.resizeMode = resizeMode
                 },
                 modifier = Modifier.fillMaxSize()
@@ -1020,15 +1029,20 @@ private fun TrackRowItem(
 }
 
 private fun buildMediaItem(videoUrlOrPath: String): MediaItem {
-    val isRemote = videoUrlOrPath.startsWith("http://") || videoUrlOrPath.startsWith("https://")
-    return if (isRemote) {
-        val builder = MediaItem.Builder().setUri(videoUrlOrPath)
-        if (videoUrlOrPath.contains(".m3u8", ignoreCase = true)) {
-            builder.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+    val isRemote = videoUrlOrPath.startsWith("http://", ignoreCase = true) ||
+        videoUrlOrPath.startsWith("https://", ignoreCase = true)
+    val isUriScheme = videoUrlOrPath.startsWith("content://", ignoreCase = true) ||
+        videoUrlOrPath.startsWith("file://", ignoreCase = true)
+    return when {
+        isRemote -> {
+            val builder = MediaItem.Builder().setUri(videoUrlOrPath)
+            if (videoUrlOrPath.contains(".m3u8", ignoreCase = true)) {
+                builder.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+            }
+            builder.build()
         }
-        builder.build()
-    } else {
-        MediaItem.fromUri(Uri.fromFile(File(videoUrlOrPath)))
+        isUriScheme -> MediaItem.fromUri(Uri.parse(videoUrlOrPath))
+        else -> MediaItem.fromUri(Uri.fromFile(File(videoUrlOrPath)))
     }
 }
 

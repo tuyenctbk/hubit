@@ -27,6 +27,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.coroutineContext
 
 class MultiThreadDownloader(
     private val context: Context,
@@ -191,6 +192,7 @@ class MultiThreadDownloader(
     }
 
     fun resumeDownload(itemId: Int, maxThreads: Int? = null, scope: CoroutineScope) {
+        activeJobs.remove(itemId)?.cancel()
         scope.launch(Dispatchers.IO) {
             val item = hubDao.getItemById(itemId) ?: return@launch
             val url = item.receivedSource.substringAfter("DOWNLOADER|", "").ifEmpty {
@@ -209,6 +211,7 @@ class MultiThreadDownloader(
                 )
             )
 
+            activeJobs.remove(itemId)?.cancel()
             val job = launch(Dispatchers.IO) {
                 executeDownload(
                     itemId = itemId,
@@ -304,6 +307,7 @@ class MultiThreadDownloader(
         isResume: Boolean,
         hasCustomTitle: Boolean
     ) = withContext(Dispatchers.IO) {
+        val currentJob = coroutineContext[Job]
         try {
             val probe = probeRemote(url)
             var destinationFile = initialDestinationFile
@@ -330,8 +334,13 @@ class MultiThreadDownloader(
                 requestedThreads > 1
 
             if (shouldChunk) {
-                // If resuming with an existing part layout, reuse that exact chunk count so byte offsets match.
-                val chunkCount = if (isResume && existingParts.size in 2..16) {
+                // Only reuse existing part layout if chunk count is valid and indices are contiguous 0..N-1.
+                val prefix = "${destinationFile.name}.part"
+                val parsedIndices = existingParts.mapNotNull { it.name.removePrefix(prefix).toIntOrNull() }
+                val contiguousLayout = existingParts.size in 2..16 &&
+                    parsedIndices.size == existingParts.size &&
+                    parsedIndices == (0 until existingParts.size).toList()
+                val chunkCount = if (isResume && contiguousLayout) {
                     existingParts.size
                 } else {
                     if (isResume && existingParts.isNotEmpty()) {
@@ -378,7 +387,9 @@ class MultiThreadDownloader(
                 )
             }
         } finally {
-            activeJobs.remove(itemId)
+            if (currentJob != null) {
+                activeJobs.remove(itemId, currentJob)
+            }
         }
     }
 
@@ -396,11 +407,14 @@ class MultiThreadDownloader(
         val lastReportBytes = AtomicLong(0L)
         val fallbackRequired = AtomicBoolean(false)
 
-        // Pre-count existing checkpoint bytes for accurate progress
+        // Pre-count existing checkpoint bytes for accurate progress and pre-create part files
         val chunkRanges = (0 until chunkCount).map { idx ->
             val start = idx * chunkSize
             val end = if (idx == chunkCount - 1) totalLength - 1 else (start + chunkSize - 1)
             val partFile = partFileFor(destinationFile, idx)
+            if (!partFile.exists()) {
+                runCatching { partFile.createNewFile() }
+            }
             val existing = if (partFile.exists()) partFile.length().coerceAtMost(end - start + 1) else 0L
             totalDownloaded.addAndGet(existing)
             Triple(idx, start to end, partFile)
@@ -438,51 +452,59 @@ class MultiThreadDownloader(
                     .addHeader("Range", "bytes=$requestStart-$end")
                     .build()
 
-                client.newCall(req).execute().use { resp ->
-                    if (resp.code != 206) {
-                        if (resp.code == 200) {
-                            fallbackRequired.set(true)
-                            return@async
+                val call = client.newCall(req)
+                val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
+                    if (cause != null) call.cancel()
+                }
+                try {
+                    call.execute().use { resp ->
+                        if (resp.code != 206) {
+                            if (resp.code == 200) {
+                                fallbackRequired.set(true)
+                                return@async
+                            }
+                            throw IllegalStateException(lstr(R.string.dl_status_http_error, resp.code))
                         }
-                        throw IllegalStateException(lstr(R.string.dl_status_http_error, resp.code))
-                    }
-                    val body = resp.body ?: throw IllegalStateException(lstr(R.string.dl_status_empty_response))
-                    val input = body.byteStream()
-                    FileOutputStream(partFile, existingBytes > 0L).use { output ->
-                        val buffer = ByteArray(BUFFER_SIZE)
-                        while (isActive) {
-                            val read = input.read(buffer)
-                            if (read == -1) break
-                            if (fallbackRequired.get()) return@async
-                            output.write(buffer, 0, read)
-                            val currentTotal = totalDownloaded.addAndGet(read.toLong())
+                        val body = resp.body ?: throw IllegalStateException(lstr(R.string.dl_status_empty_response))
+                        val input = body.byteStream()
+                        FileOutputStream(partFile, existingBytes > 0L).use { output ->
+                            val buffer = ByteArray(BUFFER_SIZE)
+                            while (isActive) {
+                                val read = input.read(buffer)
+                                if (read == -1) break
+                                if (fallbackRequired.get()) return@async
+                                output.write(buffer, 0, read)
+                                val currentTotal = totalDownloaded.addAndGet(read.toLong())
 
-                            val now = System.currentTimeMillis()
-                            val prevTime = lastReportTime.get()
-                            val timeDiff = now - prevTime
-                            if (timeDiff >= 500L && lastReportTime.compareAndSet(prevTime, now)) {
-                                val prevBytes = lastReportBytes.getAndSet(currentTotal)
-                                val bytesDiff = (currentTotal - prevBytes).coerceAtLeast(0L)
-                                val speedMbPerSec = (bytesDiff.toDouble() / (1024.0 * 1024.0)) / (timeDiff.toDouble() / 1000.0)
-                                val speedStr = String.format(Locale.US, "%.1f", speedMbPerSec)
-                                val percent = ((currentTotal * 100L) / totalLength).toInt().coerceIn(0, 99)
-                                val speedLabel = lstr(R.string.dl_status_speed_threads, speedStr, chunkCount)
+                                val now = System.currentTimeMillis()
+                                val prevTime = lastReportTime.get()
+                                val timeDiff = now - prevTime
+                                if (timeDiff >= 500L && lastReportTime.compareAndSet(prevTime, now)) {
+                                    val prevBytes = lastReportBytes.getAndSet(currentTotal)
+                                    val bytesDiff = (currentTotal - prevBytes).coerceAtLeast(0L)
+                                    val speedMbPerSec = (bytesDiff.toDouble() / (1024.0 * 1024.0)) / (timeDiff.toDouble() / 1000.0)
+                                    val speedStr = String.format(Locale.US, "%.1f", speedMbPerSec)
+                                    val percent = ((currentTotal * 100L) / totalLength).toInt().coerceIn(0, 99)
+                                    val speedLabel = lstr(R.string.dl_status_speed_threads, speedStr, chunkCount)
 
-                                dao.getItemById(itemId)?.let { item ->
-                                    if (item.status == "DOWNLOADING") {
-                                        dao.updateItem(
-                                            item.copy(
-                                                fileSize = totalLength,
-                                                progress = percent,
-                                                downloadSpeed = speedLabel
+                                    dao.getItemById(itemId)?.let { item ->
+                                        if (item.status == "DOWNLOADING") {
+                                            dao.updateItem(
+                                                item.copy(
+                                                    fileSize = totalLength,
+                                                    progress = percent,
+                                                    downloadSpeed = speedLabel
+                                                )
                                             )
-                                        )
+                                        }
                                     }
                                 }
                             }
+                            output.flush()
                         }
-                        output.flush()
                     }
+                } finally {
+                    cancelHandle?.dispose()
                 }
             }
         }
@@ -559,97 +581,145 @@ class MultiThreadDownloader(
         dao: HubItemDao,
         resumeOffset: Long,
         knownTotalLength: Long
-    ) = withContext(Dispatchers.IO) {
+    ): Unit = withContext(Dispatchers.IO) {
         val requestBuilder = Request.Builder().url(url)
         if (resumeOffset > 0) {
             requestBuilder.addHeader("Range", "bytes=$resumeOffset-")
         }
 
-        client.newCall(requestBuilder.build()).execute().use { response ->
-            if (!response.isSuccessful && response.code != 206) {
-                dao.getItemById(itemId)?.let { currentItem ->
-                    dao.updateItem(
-                        currentItem.copy(
-                            status = "FAILED",
-                            downloadSpeed = lstr(R.string.dl_status_http_error, response.code)
-                        )
-                    )
-                }
-                return@use
-            }
-
-            val responseBody = response.body ?: return@use
-            val isPartial = response.code == 206
-            val append = isPartial && resumeOffset > 0
-            val contentLength = responseBody.contentLength()
-            val totalLength = when {
-                isPartial && contentLength > 0 -> resumeOffset + contentLength
-                contentLength > 0 -> contentLength
-                knownTotalLength > 0 -> knownTotalLength
-                else -> -1L
-            }
-
-            val inputStream = responseBody.byteStream()
-            var bytesDownloaded = if (append) resumeOffset else 0L
-            var lastTime = System.currentTimeMillis()
-            var lastBytes = bytesDownloaded
-
-            FileOutputStream(destinationFile, append).use { outputStream ->
-                val buffer = ByteArray(BUFFER_SIZE)
-                while (isActive) {
-                    val read = inputStream.read(buffer)
-                    if (read == -1) break
-                    outputStream.write(buffer, 0, read)
-                    bytesDownloaded += read
-
-                    val now = System.currentTimeMillis()
-                    val timeDiff = now - lastTime
-                    if (timeDiff >= 500) {
-                        val bytesDiff = (bytesDownloaded - lastBytes).coerceAtLeast(0L)
-                        val speedMbPerSec = (bytesDiff.toDouble() / (1024.0 * 1024.0)) / (timeDiff.toDouble() / 1000.0)
-                        val speedStr = lstr(
-                            R.string.dl_status_speed_single,
-                            String.format(Locale.US, "%.1f", speedMbPerSec)
-                        )
-                        val percent = if (totalLength > 0) {
-                            ((bytesDownloaded * 100L) / totalLength).toInt().coerceIn(0, 99)
-                        } else {
-                            -1
-                        }
-
+        val call = client.newCall(requestBuilder.build())
+        val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
+            if (cause != null) call.cancel()
+        }
+        var retryFromZero = false
+        try {
+            call.execute().use { response ->
+                if (response.code == 416 && resumeOffset > 0L) {
+                    if (knownTotalLength > 0L && destinationFile.exists() && destinationFile.length() == knownTotalLength) {
                         dao.getItemById(itemId)?.let { existing ->
-                            if (existing.status == "DOWNLOADING") {
-                                dao.updateItem(
-                                    existing.copy(
-                                        fileSize = if (totalLength > 0) totalLength else bytesDownloaded,
-                                        status = "DOWNLOADING",
-                                        progress = percent,
-                                        downloadSpeed = speedStr
-                                    )
+                            dao.updateItem(
+                                existing.copy(
+                                    fileSize = destinationFile.length(),
+                                    status = "COMPLETED",
+                                    progress = 100,
+                                    downloadSpeed = lstr(R.string.dl_status_completed),
+                                    timestamp = System.currentTimeMillis()
                                 )
-                            }
+                            )
                         }
+                        return@use
+                    }
+                    retryFromZero = true
+                    return@use
+                }
 
-                        lastTime = now
-                        lastBytes = bytesDownloaded
+                if (!response.isSuccessful && response.code != 206) {
+                    dao.getItemById(itemId)?.let { currentItem ->
+                        dao.updateItem(
+                            currentItem.copy(
+                                status = "FAILED",
+                                downloadSpeed = lstr(R.string.dl_status_http_error, response.code)
+                            )
+                        )
+                    }
+                    return@use
+                }
+
+                val responseBody = response.body ?: run {
+                    dao.getItemById(itemId)?.let { currentItem ->
+                        dao.updateItem(
+                            currentItem.copy(
+                                status = "FAILED",
+                                downloadSpeed = lstr(R.string.dl_status_empty_response)
+                            )
+                        )
+                    }
+                    return@use
+                }
+                val isPartial = response.code == 206
+                val append = isPartial && resumeOffset > 0
+                val contentLength = responseBody.contentLength()
+                val totalLength = when {
+                    isPartial && contentLength > 0 -> resumeOffset + contentLength
+                    contentLength > 0 -> contentLength
+                    knownTotalLength > 0 -> knownTotalLength
+                    else -> -1L
+                }
+
+                val inputStream = responseBody.byteStream()
+                var bytesDownloaded = if (append) resumeOffset else 0L
+                var lastTime = System.currentTimeMillis()
+                var lastBytes = bytesDownloaded
+
+                FileOutputStream(destinationFile, append).use { outputStream ->
+                    val buffer = ByteArray(BUFFER_SIZE)
+                    while (isActive) {
+                        val read = inputStream.read(buffer)
+                        if (read == -1) break
+                        outputStream.write(buffer, 0, read)
+                        bytesDownloaded += read
+
+                        val now = System.currentTimeMillis()
+                        val timeDiff = now - lastTime
+                        if (timeDiff >= 500) {
+                            val bytesDiff = (bytesDownloaded - lastBytes).coerceAtLeast(0L)
+                            val speedMbPerSec = (bytesDiff.toDouble() / (1024.0 * 1024.0)) / (timeDiff.toDouble() / 1000.0)
+                            val speedStr = lstr(
+                                R.string.dl_status_speed_single,
+                                String.format(Locale.US, "%.1f", speedMbPerSec)
+                            )
+                            val percent = if (totalLength > 0) {
+                                ((bytesDownloaded * 100L) / totalLength).toInt().coerceIn(0, 99)
+                            } else {
+                                -1
+                            }
+
+                            dao.getItemById(itemId)?.let { existing ->
+                                if (existing.status == "DOWNLOADING") {
+                                    dao.updateItem(
+                                        existing.copy(
+                                            fileSize = if (totalLength > 0) totalLength else bytesDownloaded,
+                                            status = "DOWNLOADING",
+                                            progress = percent,
+                                            downloadSpeed = speedStr
+                                        )
+                                    )
+                                }
+                            }
+
+                            lastTime = now
+                            lastBytes = bytesDownloaded
+                        }
+                    }
+                    outputStream.flush()
+                }
+
+                if (isActive) {
+                    dao.getItemById(itemId)?.let { existing ->
+                        dao.updateItem(
+                            existing.copy(
+                                fileSize = destinationFile.length(),
+                                status = "COMPLETED",
+                                progress = 100,
+                                downloadSpeed = lstr(R.string.dl_status_completed),
+                                timestamp = System.currentTimeMillis()
+                            )
+                        )
                     }
                 }
-                outputStream.flush()
             }
-
-            if (isActive) {
-                dao.getItemById(itemId)?.let { existing ->
-                    dao.updateItem(
-                        existing.copy(
-                            fileSize = destinationFile.length(),
-                            status = "COMPLETED",
-                            progress = 100,
-                            downloadSpeed = lstr(R.string.dl_status_completed),
-                            timestamp = System.currentTimeMillis()
-                        )
-                    )
-                }
-            }
+        } finally {
+            cancelHandle?.dispose()
+        }
+        if (retryFromZero) {
+            executeSingleStreamDownload(
+                itemId = itemId,
+                url = url,
+                destinationFile = destinationFile,
+                dao = dao,
+                resumeOffset = 0L,
+                knownTotalLength = knownTotalLength
+            )
         }
     }
 
@@ -668,11 +738,12 @@ class MultiThreadDownloader(
     }
 
     private fun getFileType(fileName: String): String {
-        return when {
-            fileName.endsWith(".apk", true) -> "APK"
-            fileName.endsWith(".mp4", true) || fileName.endsWith(".mkv", true) || fileName.endsWith(".m3u8", true) || fileName.endsWith(".ts", true) -> "VIDEO"
-            fileName.endsWith(".mp3", true) || fileName.endsWith(".m4a", true) || fileName.endsWith(".wav", true) || fileName.endsWith(".flac", true) -> "AUDIO"
-            fileName.endsWith(".jpg", true) || fileName.endsWith(".png", true) || fileName.endsWith(".webp", true) -> "IMAGE"
+        val ext = fileName.substringAfterLast('.', "").lowercase(Locale.US)
+        return when (ext) {
+            "apk" -> "APK"
+            "mp4", "mkv", "webm", "mov", "avi", "m3u8", "ts" -> "VIDEO"
+            "mp3", "m4a", "wav", "flac", "aac", "ogg" -> "AUDIO"
+            "jpg", "jpeg", "png", "webp", "gif" -> "IMAGE"
             else -> "FILE"
         }
     }

@@ -13,6 +13,7 @@ import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.viewmodel.HubitViewModel
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,9 +28,17 @@ class AppScreensScreenshotTest {
 
     @get:Rule val composeTestRule = createComposeRule()
 
+    private val createdViewModels = mutableListOf<HubitViewModel>()
+
     private fun getViewModel(): HubitViewModel {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        return HubitViewModel(app)
+        return HubitViewModel(app).also { createdViewModels.add(it) }
+    }
+
+    @After
+    fun tearDown() {
+        createdViewModels.forEach { it.stopServer() }
+        createdViewModels.clear()
     }
 
     @Test

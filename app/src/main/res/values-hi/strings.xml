@@ -267,7 +267,7 @@
     <string name="settings_schedule_hours_6">6 घंटे</string>
     <string name="settings_schedule_hours_12">12 घंटे</string>
     <string name="settings_schedule_daily">दैनिक (3:00 AM)</string>
-    <string name="settings_schedule_ram_85">RAM &gt; 85%</string>
+    <string name="settings_schedule_ram_85" formatted="false">RAM &gt; 85%</string>
     <string name="settings_auto_delete_apk_title">इंस्टॉल के बाद APK हटाएं</string>
     <string name="settings_auto_delete_apk_desc">ऐप इंस्टॉल होते ही स्थान बचाएं</string>
     <string name="settings_auto_clean_exit_title">बाहर निकलते समय कैश साफ़ करें</string>

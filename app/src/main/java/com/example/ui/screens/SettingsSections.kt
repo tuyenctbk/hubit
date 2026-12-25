@@ -137,10 +137,17 @@ fun SettingsStorageSection(
 ) {
     val context = LocalContext.current
     val defaultHubitPath = remember(context) {
-        File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Hubit").absolutePath
+        val baseDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
+        File(baseDir, "Hubit").absolutePath
     }
     val publicDownloadsPath = remember {
         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath
+    }
+    val removableHubitPath = remember(context) {
+        context.getExternalFilesDirs(Environment.DIRECTORY_DOWNLOADS)
+            .drop(1)
+            .firstOrNull { it != null && (it.exists() || it.mkdirs()) && it.canWrite() }
+            ?.let { File(it, "Hubit").absolutePath }
     }
     val internalHubitLabel = stringResource(R.string.settings_storage_internal_hubit)
     val publicDownloadLabel = stringResource(R.string.settings_storage_public_download)
@@ -174,25 +181,73 @@ fun SettingsStorageSection(
             Text(stringResource(R.string.settings_storage_quick_select), color = TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.height(8.dp))
 
-            val options = listOf(
-                Triple(internalHubitLabel, defaultHubitPath, settings.copy(storageLocationName = "$internalHubitLabel (/Download/Hubit)", customStoragePath = defaultHubitPath)),
-                Triple(publicDownloadLabel, publicDownloadsPath, settings.copy(storageLocationName = "$publicDownloadLabel (/storage/emulated/0/Download)", customStoragePath = publicDownloadsPath)),
-                Triple(usbDriveLabel, "/storage/usbdrive", settings.copy(storageLocationName = "$usbDriveLabel (/storage/usbdrive/Hubit)", customStoragePath = "/storage/usbdrive/Hubit"))
-            )
+            val options = buildList {
+                add(
+                    Triple(
+                        internalHubitLabel,
+                        defaultHubitPath,
+                        settings.copy(storageLocationName = "$internalHubitLabel (/Download/Hubit)", customStoragePath = defaultHubitPath)
+                    )
+                )
+                add(
+                    Triple(
+                        publicDownloadLabel,
+                        publicDownloadsPath,
+                        settings.copy(storageLocationName = "$publicDownloadLabel (/storage/emulated/0/Download)", customStoragePath = publicDownloadsPath)
+                    )
+                )
+                if (removableHubitPath != null) {
+                    add(
+                        Triple(
+                            usbDriveLabel,
+                            removableHubitPath,
+                            settings.copy(storageLocationName = "$usbDriveLabel ($removableHubitPath)", customStoragePath = removableHubitPath)
+                        )
+                    )
+                }
+            }
 
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 if (maxWidth < 550.dp) {
                     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        options.forEachIndexed { idx, (name, path, target) ->
-                            val selected = if (idx == 2) settings.customStoragePath.contains("usb", ignoreCase = true) else settings.customStoragePath == path
-                            StorageOptionButton(name = name, path = path, isSelected = selected, onClick = { onUpdateSettings(target) }, modifier = Modifier.fillMaxWidth())
+                        options.forEach { (name, path, target) ->
+                            val selected = settings.customStoragePath == path
+                            StorageOptionButton(
+                                name = name,
+                                path = path,
+                                isSelected = selected,
+                                onClick = {
+                                    val dir = File(path)
+                                    val writable = (dir.exists() || dir.mkdirs()) && dir.canWrite()
+                                    if (writable) {
+                                        onUpdateSettings(target)
+                                    } else {
+                                        onUpdateSettings(settings.copy(storageLocationName = "$internalHubitLabel (/Download/Hubit)", customStoragePath = defaultHubitPath))
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 } else {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        options.forEachIndexed { idx, (name, path, target) ->
-                            val selected = if (idx == 2) settings.customStoragePath.contains("usb", ignoreCase = true) else settings.customStoragePath == path
-                            StorageOptionButton(name = name, path = path, isSelected = selected, onClick = { onUpdateSettings(target) }, modifier = Modifier.weight(1f))
+                        options.forEach { (name, path, target) ->
+                            val selected = settings.customStoragePath == path
+                            StorageOptionButton(
+                                name = name,
+                                path = path,
+                                isSelected = selected,
+                                onClick = {
+                                    val dir = File(path)
+                                    val writable = (dir.exists() || dir.mkdirs()) && dir.canWrite()
+                                    if (writable) {
+                                        onUpdateSettings(target)
+                                    } else {
+                                        onUpdateSettings(settings.copy(storageLocationName = "$internalHubitLabel (/Download/Hubit)", customStoragePath = defaultHubitPath))
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }

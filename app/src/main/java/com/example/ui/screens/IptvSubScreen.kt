@@ -50,6 +50,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -111,31 +112,38 @@ fun IptvLiveTvSubScreen(viewModel: HubitViewModel) {
         iptvItems.count { it.pathOrUrl in favoriteUrls }
     }
 
-    val groupCounts = remember(iptvItems) {
+    val groupCounts = remember(iptvItems, defaultGroupLabel) {
         val counts = linkedMapOf<String, Int>()
         iptvItems.forEach { item ->
             val parts = item.receivedSource.split("|")
-            val group = if (parts.size >= 2 && parts[1].isNotBlank()) parts[1] else null
-            if (group != null) {
-                counts[group] = (counts[group] ?: 0) + 1
-            }
+            val group = if (parts.size >= 2 && parts[1].isNotBlank()) parts[1] else defaultGroupLabel
+            counts[group] = (counts[group] ?: 0) + 1
         }
         counts
     }
 
-    val filteredChannels = remember(iptvItems, selectedGroup, groupCounts, favoriteUrls, searchQuery) {
+    LaunchedEffect(groupCounts, selectedGroup) {
+        if (selectedGroup != allToken && selectedGroup != favoritesToken && selectedGroup !in groupCounts.keys) {
+            selectedGroup = allToken
+        }
+    }
+
+    val filteredChannels = remember(iptvItems, selectedGroup, groupCounts, favoriteUrls, searchQuery, defaultGroupLabel) {
         val byGroup = when {
             selectedGroup == favoritesToken -> iptvItems.filter { it.pathOrUrl in favoriteUrls }
             selectedGroup == allToken || selectedGroup !in groupCounts.keys -> iptvItems
             else -> iptvItems.filter { item ->
                 val parts = item.receivedSource.split("|")
-                parts.size >= 2 && parts[1] == selectedGroup
+                val group = if (parts.size >= 2 && parts[1].isNotBlank()) parts[1] else defaultGroupLabel
+                group == selectedGroup
             }
         }
         val q = searchQuery.trim()
         val bySearch = if (q.isEmpty()) byGroup else byGroup.filter {
+            val parts = it.receivedSource.split("|")
+            val group = if (parts.size >= 2 && parts[1].isNotBlank()) parts[1] else defaultGroupLabel
             it.title.contains(q, ignoreCase = true) ||
-                it.receivedSource.contains(q, ignoreCase = true)
+                group.contains(q, ignoreCase = true)
         }
         bySearch.sortedByDescending { it.pathOrUrl in favoriteUrls }
     }
@@ -246,7 +254,15 @@ fun IptvLiveTvSubScreen(viewModel: HubitViewModel) {
                     )
 
                     Button(
-                        onClick = { viewModel.importIptvPlaylist(m3uUrlInput) },
+                        onClick = {
+                            val trimmed = m3uUrlInput.trim()
+                            if (trimmed.isBlank()) {
+                                viewModel.showToast(defaultGroupLabel.let { "" }.ifEmpty { "Enter an M3U playlist URL" })
+                            } else {
+                                viewModel.importIptvPlaylist(trimmed)
+                                m3uUrlInput = ""
+                            }
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.testTag("hub_iptv_load_btn")

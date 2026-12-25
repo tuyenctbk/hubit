@@ -144,4 +144,67 @@ class BridgeAndOptimizerTest {
         assertTrue(small.exists())
         assertTrue(partial.exists())
     }
+
+    @Test
+    fun `LocalWebDashboardServer handles zero-byte upload and returns 401 properly`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val uploadDir = tempFolder.newFolder("uploads")
+        var receivedName = ""
+        var receivedSize = -1L
+        val port = ServerSocket(0).use { it.localPort }
+        val server = LocalWebDashboardServer(
+            context = app,
+            port = port,
+            downloadDirProvider = { uploadDir },
+            autoCategorizeProvider = { false },
+            pinProvider = { "1234" },
+            onFileReceived = { name, _, size ->
+                receivedName = name
+                receivedSize = size
+            },
+            onUrlReceived = {},
+            onClipboardReceived = {},
+            onRemoteKey = {}
+        )
+        assertTrue("Server should bind synchronously", server.start())
+        try {
+            val unauthConn = (URL("http://127.0.0.1:$port/api/status").openConnection() as HttpURLConnection)
+            assertEquals(401, unauthConn.responseCode)
+
+            val uploadConn = (URL("http://127.0.0.1:$port/api/upload").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("X-Hubit-Pin", "1234")
+                setRequestProperty("X-File-Name", "empty.txt")
+                setFixedLengthStreamingMode(0)
+                connectTimeout = 3000
+                readTimeout = 3000
+            }
+            uploadConn.outputStream.close()
+            assertEquals(200, uploadConn.responseCode)
+            assertEquals("empty.txt", receivedName)
+            assertEquals(0L, receivedSize)
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun `DiskUsageAnalyzer clearJunkFiles cleans stale chunks in extraRoots`() = kotlinx.coroutines.runBlocking {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val customRoot = tempFolder.newFolder("custom_dl")
+        val stalePart = File(customRoot, "video.mp4.part0").apply {
+            writeBytes(ByteArray(4096))
+            setLastModified(System.currentTimeMillis() - 10 * 60 * 1000L)
+        }
+        val completedFile = File(customRoot, "done.mp4").apply {
+            writeBytes(ByteArray(2048))
+            setLastModified(System.currentTimeMillis() - 10 * 60 * 1000L)
+        }
+
+        val freed = DiskUsageAnalyzer(app).clearJunkFiles(extraRoots = listOf(customRoot))
+        assertTrue(freed >= 4096L)
+        assertFalse(stalePart.exists())
+        assertTrue(completedFile.exists())
+    }
 }

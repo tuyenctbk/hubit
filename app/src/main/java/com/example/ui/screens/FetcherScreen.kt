@@ -375,7 +375,11 @@ fun DownloaderSubScreen(viewModel: HubitViewModel) {
             itemTitle = target.title,
             isLocalFile = false,
             onConfirm = {
-                viewModel.cancelDownload(target.id)
+                if (target.status == "DOWNLOADING" || target.status == "PAUSED") {
+                    viewModel.cancelDownload(target.id)
+                } else {
+                    viewModel.deleteHubItem(target.id, deleteLocalFile = false)
+                }
                 pendingDeleteDownload = null
             },
             onDismiss = { pendingDeleteDownload = null }

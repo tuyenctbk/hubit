@@ -83,13 +83,17 @@ fun SmartLibrarySubScreen(viewModel: HubitViewModel) {
     var pendingDeleteItem by remember { mutableStateOf<HubItemEntity?>(null) }
     var previewImageItem by remember { mutableStateOf<HubItemEntity?>(null) }
 
-    val filteredItems = remember(allItems, selectedFilter, searchQuery) {
+    val completedItems = remember(allItems) {
+        allItems.filter { it.status == "COMPLETED" && it.type != "IPTV" }
+    }
+
+    val filteredItems = remember(completedItems, selectedFilter, searchQuery) {
         val byType = when (selectedFilter) {
-            "APK" -> allItems.filter { it.type == "APK" }
-            "VIDEO" -> allItems.filter { it.type == "VIDEO" }
-            "AUDIO" -> allItems.filter { it.type == "AUDIO" }
-            "IMAGE" -> allItems.filter { it.type == "IMAGE" }
-            else -> allItems
+            "APK" -> completedItems.filter { it.type == "APK" }
+            "VIDEO" -> completedItems.filter { it.type == "VIDEO" }
+            "AUDIO" -> completedItems.filter { it.type == "AUDIO" }
+            "IMAGE" -> completedItems.filter { it.type == "IMAGE" }
+            else -> completedItems
         }
         val q = searchQuery.trim()
         if (q.isEmpty()) byType
@@ -99,8 +103,8 @@ fun SmartLibrarySubScreen(viewModel: HubitViewModel) {
         }
     }
 
-    val audioItemsInView = remember(filteredItems, allItems) {
-        filteredItems.filter { it.type == "AUDIO" }.ifEmpty { allItems.filter { it.type == "AUDIO" } }
+    val audioItemsInView = remember(filteredItems, completedItems) {
+        filteredItems.filter { it.type == "AUDIO" }.ifEmpty { completedItems.filter { it.type == "AUDIO" } }
     }
 
     val startAudioItem: (HubItemEntity) -> Unit = { item ->
@@ -118,6 +122,7 @@ fun SmartLibrarySubScreen(viewModel: HubitViewModel) {
             "AUDIO" -> startAudioItem(item)
             "APK" -> viewModel.installApkFile(item.pathOrUrl)
             "IMAGE" -> previewImageItem = item
+            else -> viewModel.showToast(context.getString(R.string.fetcher_file_saved_toast, item.pathOrUrl))
         }
     }
 
@@ -168,7 +173,7 @@ fun SmartLibrarySubScreen(viewModel: HubitViewModel) {
                 .testTag("hub_library_search_input")
         )
 
-        val allFilterText = stringResource(R.string.hub_filter_all, allItems.size)
+        val allFilterText = stringResource(R.string.hub_filter_all, completedItems.size)
         val videoFilterText = stringResource(R.string.hub_filter_video)
         val apkFilterText = stringResource(R.string.hub_filter_apk)
         val audioFilterText = stringResource(R.string.hub_filter_audio)

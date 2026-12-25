@@ -267,7 +267,7 @@
     <string name="settings_schedule_hours_6">6 Jam</string>
     <string name="settings_schedule_hours_12">12 Jam</string>
     <string name="settings_schedule_daily">Harian (3:00 PG)</string>
-    <string name="settings_schedule_ram_85">RAM &gt; 85%</string>
+    <string name="settings_schedule_ram_85" formatted="false">RAM &gt; 85%</string>
     <string name="settings_auto_delete_apk_title">Padam APK selepas pasang</string>
     <string name="settings_auto_delete_apk_desc">Jimat ruang selepas aplikasi selesai dipasang</string>
     <string name="settings_auto_clean_exit_title">Kosongkan cache bila keluar</string>

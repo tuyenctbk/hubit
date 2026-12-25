@@ -59,9 +59,9 @@ fun BridgeScreen(
     var textToSend by remember { mutableStateOf("") }
     var showClearClipboardDialog by remember { mutableStateOf(false) }
     val port = settings.webServerPort.takeIf { it in 1024..65535 } ?: 8080
-    val hasValidIp = localIp.isNotBlank()
+    val hasValidIp = isLanConnected && localIp.isNotBlank()
     val displayUrl = if (hasValidIp) "http://$localIp:$port" else stringResource(R.string.bridge_offline_ip_placeholder)
-    val webDashboardUrl = viewModel.getBridgeDashboardUrl(localIp, settings)
+    val webDashboardUrl = if (hasValidIp) viewModel.getBridgeDashboardUrl(localIp, settings) else ""
     val qrBitmap = remember(webDashboardUrl) {
         if (webDashboardUrl.isBlank()) null else QrCodeGenerator.generateQrBitmap(webDashboardUrl, sizePx = 512)
     }

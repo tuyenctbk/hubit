@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -69,6 +70,11 @@ class ComposeScreensTest {
             dao.clearAllItems()
         }
         viewModel = HubitViewModel(app)
+    }
+
+    @After
+    fun tearDown() {
+        viewModel.stopServer()
     }
 
     @Test

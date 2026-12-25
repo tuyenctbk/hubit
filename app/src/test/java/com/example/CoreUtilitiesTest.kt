@@ -365,4 +365,25 @@ class CoreUtilitiesTest {
             sortFileItems(input, FileSortOption.SIZE_DESC).map { it.name }
         )
     }
+
+    @Test
+    fun `backup encode and decode preserves IPTV group and logo`() {
+        val original = BackupPayload(
+            iptvChannels = listOf(
+                IptvBackupItem(
+                    title = "Movie HD",
+                    url = "https://example.com/movie.m3u8",
+                    isFavorite = true,
+                    group = "Movies",
+                    logo = "https://example.com/logo.png"
+                )
+            )
+        )
+        val encoded = BackupManager.encode(original)
+        val decoded = BackupManager.decode(encoded, AppSettings()).getOrThrow()
+        assertEquals(1, decoded.iptvChannels.size)
+        assertEquals("Movies", decoded.iptvChannels[0].group)
+        assertEquals("https://example.com/logo.png", decoded.iptvChannels[0].logo)
+        assertTrue(decoded.iptvChannels[0].isFavorite)
+    }
 }

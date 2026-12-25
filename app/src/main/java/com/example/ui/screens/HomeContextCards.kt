@@ -196,9 +196,7 @@ fun BackgroundOptimizationProgressCard(
     onDismiss: () -> Unit
 ) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .dpadFocusable(shape = RoundedCornerShape(16.dp), onClick = onDismiss),
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (progress.isCompleted) EmeraldTertiary.copy(alpha = 0.15f) else DarkSurface
@@ -243,7 +241,8 @@ fun BackgroundOptimizationProgressCard(
                         onClick = onDismiss,
                         colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
                         shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.dpadFocusable(shape = RoundedCornerShape(8.dp))
                     ) {
                         Text(stringResource(R.string.opt_banner_dismiss), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                     }

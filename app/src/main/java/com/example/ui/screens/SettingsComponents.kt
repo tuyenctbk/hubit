@@ -150,7 +150,7 @@ fun SettingsToggleRow(title: String, description: String, checked: Boolean, onCh
         }
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.Black,
                 checkedTrackColor = CyanPrimary,

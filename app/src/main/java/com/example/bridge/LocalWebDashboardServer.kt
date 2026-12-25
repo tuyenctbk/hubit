@@ -15,6 +15,7 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.RandomAccessFile
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
@@ -87,29 +88,41 @@ class LocalWebDashboardServer(
         }
     }
 
-    fun start() {
-        if (isRunning) return
-        Thread {
-            try {
-                serverSocket = ServerSocket(port)
-                isRunning = true
-                Log.d("HubitServer", "Server started on port $port")
+    fun start(): Boolean {
+        if (isRunning) return true
+        return try {
+            val socket = ServerSocket().apply {
+                reuseAddress = true
+                bind(InetSocketAddress(port))
+            }
+            serverSocket = socket
+            isRunning = true
+            Log.d("HubitServer", "Server started on port $port")
 
-                while (isRunning && serverSocket?.isClosed == false) {
-                    try {
-                        val clientSocket = serverSocket?.accept() ?: break
-                        executor.submit { handleClient(clientSocket) }
-                    } catch (e: Exception) {
-                        if (isRunning) {
-                            Log.e("HubitServer", "Error accepting client connection", e)
+            Thread {
+                try {
+                    while (isRunning && !socket.isClosed) {
+                        try {
+                            val clientSocket = socket.accept()
+                            executor.submit { handleClient(clientSocket) }
+                        } catch (e: Exception) {
+                            if (isRunning) {
+                                Log.e("HubitServer", "Error accepting client connection", e)
+                            }
                         }
                     }
+                } finally {
+                    isRunning = false
                 }
-            } catch (e: Exception) {
-                Log.e("HubitServer", "Error starting server socket on port $port", e)
-                isRunning = false
-            }
-        }.start()
+            }.start()
+            true
+        } catch (e: Exception) {
+            Log.e("HubitServer", "Error starting server socket on port $port", e)
+            isRunning = false
+            runCatching { serverSocket?.close() }
+            serverSocket = null
+            false
+        }
     }
 
     fun stop() {
@@ -127,6 +140,7 @@ class LocalWebDashboardServer(
     private fun handleClient(socket: Socket) {
         try {
             socket.use { s ->
+                s.soTimeout = 30_000
                 val input = BufferedInputStream(s.getInputStream())
                 val output = s.getOutputStream()
 
@@ -620,7 +634,7 @@ class LocalWebDashboardServer(
             FileOutputStream(outputFile).use { fos ->
                 val buffer = ByteArray(32768)
                 var read: Int
-                if (contentLength > 0) {
+                if (contentLength >= 0) {
                     var remaining = contentLength
                     while (remaining > 0) {
                         val toRead = if (remaining < buffer.size) remaining.toInt() else buffer.size
@@ -637,6 +651,12 @@ class LocalWebDashboardServer(
                     }
                 }
                 fos.flush()
+            }
+
+            if (contentLength > 0 && bytesReadTotal < contentLength) {
+                runCatching { outputFile.delete() }
+                sendJsonResponse(output, 400, errorJson("Incomplete upload"))
+                return
             }
 
             onFileReceived(outputFile.name, outputFile.absolutePath, bytesReadTotal)
@@ -747,9 +767,11 @@ class LocalWebDashboardServer(
         val statusText = when (status) {
             200 -> "OK"
             400 -> "Bad Request"
+            401 -> "Unauthorized"
             403 -> "Forbidden"
             404 -> "Not Found"
             413 -> "Payload Too Large"
+            429 -> "Too Many Requests"
             500 -> "Internal Server Error"
             else -> "OK"
         }

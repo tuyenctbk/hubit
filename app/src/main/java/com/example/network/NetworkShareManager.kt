@@ -1,7 +1,9 @@
 package com.example.network
 
 import android.content.Context
+import android.os.Build
 import com.example.R
+import com.example.data.AppSettingsManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.apache.commons.net.ftp.FTP
@@ -41,14 +43,25 @@ data class NetworkTransferState(
 
 class NetworkShareManager(private val context: Context? = null) {
 
+    private fun localizedCtx(): Context? = context?.let { AppSettingsManager.wrapContextWithLocale(it) }
+
     private fun errLogin(): String =
-        context?.getString(R.string.network_err_login) ?: "FTP login failed. Check username and password."
+        localizedCtx()?.getString(R.string.network_err_login) ?: "FTP login failed. Check username and password."
 
     private fun errDirNotFound(path: String): String =
-        context?.getString(R.string.network_err_dir_not_found, path) ?: "Directory not found: $path"
+        localizedCtx()?.getString(R.string.network_err_dir_not_found, path) ?: "Directory not found: $path"
 
     private fun errDownloadFailed(): String =
-        context?.getString(R.string.network_err_download_failed) ?: "Failed to download file from FTP server."
+        localizedCtx()?.getString(R.string.network_err_download_failed) ?: "Failed to download file from FTP server."
+
+    private fun applyDataTimeout(ftp: FTPClient, millis: Long) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            ftp.dataTimeout = Duration.ofMillis(millis)
+        } else {
+            @Suppress("DEPRECATION")
+            ftp.setDataTimeout(millis.toInt())
+        }
+    }
 
     /**
      * Connect and list files from an FTP server at [currentPath].
@@ -58,7 +71,7 @@ class NetworkShareManager(private val context: Context? = null) {
             val ftp = FTPClient()
             try {
                 ftp.connectTimeout = 8000
-                ftp.dataTimeout = Duration.ofMillis(8000)
+                applyDataTimeout(ftp, 8000L)
                 ftp.connect(config.host, config.port)
                 val user = config.username.ifBlank { "anonymous" }
                 val pass = config.password.ifBlank { "anonymous" }
@@ -81,20 +94,24 @@ class NetworkShareManager(private val context: Context? = null) {
                 }
 
                 val files: Array<FTPFile> = ftp.listFiles() ?: emptyArray()
-                val items = files.filter { it.name != "." && it.name != ".." }.map { file ->
-                    val normalizedBase = if (targetPath.endsWith("/")) targetPath else "$targetPath/"
-                    val fullPath = "$normalizedBase${file.name}"
-                    NetworkFileItem(
-                        name = file.name,
-                        path = fullPath,
-                        isDirectory = file.isDirectory,
-                        size = file.size,
-                        lastModified = file.timestamp?.timeInMillis ?: 0L,
-                        protocol = config.protocol,
-                        host = config.host,
-                        port = config.port
-                    )
-                }.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
+                val items = files.filterNotNull()
+                    .filter { !it.name.isNullOrBlank() && it.name != "." && it.name != ".." }
+                    .map { file ->
+                        val normalizedBase = if (targetPath.endsWith("/")) targetPath else "$targetPath/"
+                        val fullPath = "$normalizedBase${file.name}"
+                        NetworkFileItem(
+                            name = file.name,
+                            path = fullPath,
+                            isDirectory = file.isDirectory,
+                            size = file.size,
+                            lastModified = file.timestamp?.timeInMillis ?: 0L,
+                            protocol = config.protocol,
+                            host = config.host,
+                            port = config.port
+                        )
+                    }
+                    .distinctBy { it.path }
+                    .sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
 
                 ftp.logout()
                 ftp.disconnect()
@@ -146,7 +163,7 @@ class NetworkShareManager(private val context: Context? = null) {
         val ftp = FTPClient()
         try {
             ftp.connectTimeout = 10000
-            ftp.dataTimeout = Duration.ofMillis(20000)
+            applyDataTimeout(ftp, 20000L)
             ftp.connect(config.host, config.port)
             val user = config.username.ifBlank { "anonymous" }
             val pass = config.password.ifBlank { "anonymous" }

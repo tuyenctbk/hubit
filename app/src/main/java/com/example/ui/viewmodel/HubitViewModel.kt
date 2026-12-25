@@ -3,6 +3,7 @@ package com.example.ui.viewmodel
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
@@ -29,6 +30,7 @@ import com.example.data.model.AppSettings
 import com.example.data.model.InstalledAppInfo
 import com.example.data.model.SystemMemoryInfo
 import com.example.fetcher.DownloadService
+import com.example.fetcher.MultiThreadDownloader
 import com.example.hub.M3uParser
 import com.example.hub.SideloadAppManager
 import com.example.network.NetworkFileItem
@@ -53,9 +55,14 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
+import java.net.HttpURLConnection
 import java.net.URL
 import java.security.SecureRandom
+import java.util.Locale
+import java.util.UUID
 
 class HubitViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -157,9 +164,15 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
     private val _audioQueueIndex = MutableStateFlow(-1)
     val audioQueueIndex: StateFlow<Int> = _audioQueueIndex.asStateFlow()
 
+    private val _recreateActivityEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val recreateActivityEvent = _recreateActivityEvent.asSharedFlow()
+
     private val secureRandom = SecureRandom()
+    private val serverLock = Any()
+    private var networkBrowseJob: Job? = null
     private var pendingInstallApkFile: File? = null
     private var pendingInstallPackageName: String? = null
+    private var pendingInstallPrevUpdateTime: Long? = null
     private var pendingInstallTimestamp: Long = 0L
     private var lastAutoRamOptAt: Long = 0L
     private var schedulerJob: Job? = null
@@ -174,15 +187,20 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
             runCatching { loadInstalledApps() }
             if (appSettings.value.bridgePinEnabled && appSettings.value.bridgePin.length != 4) {
                 val pin = generateFourDigitPin()
-                settingsManager.updateSettings(appSettings.value.copy(bridgePin = pin))
+                settingsManager.updateSettings { it.copy(bridgePin = pin) }
             }
             if (appSettings.value.autoStartWebServer) {
                 runCatching { startServer() }
             }
             if (appSettings.value.autoOptimizeEnabled && appSettings.value.autoOptimizeSchedule == "STARTUP") {
                 runCatching {
-                    optimizer.runBackgroundOptimization()
+                    val activePaths = dao.getActiveDownloadPathsOnce().toSet()
+                    optimizer.runBackgroundOptimization(
+                        activeDownloadPaths = activePaths,
+                        extraDownloadRoots = listOf(settingsManager.getDownloadDirectory())
+                    )
                     markOptimizedNow()
+                    refreshSystemMemory()
                 }
             }
         }
@@ -267,71 +285,82 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startServer() {
-        val desiredPort = appSettings.value.webServerPort.takeIf { it in 1024..65535 } ?: 8080
-        if (webServer?.isRunning == true && webServer?.port == desiredPort) return
-        if (webServer != null) {
-            webServer?.stop()
-            webServer = null
-        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val desiredPort = appSettings.value.webServerPort.takeIf { it in 1024..65535 } ?: 8080
+            val started: Boolean
+            synchronized(serverLock) {
+                if (webServer?.isRunning == true && webServer?.port == desiredPort) {
+                    _isServerRunning.value = true
+                    return@launch
+                }
+                webServer?.stop()
+                webServer = null
 
-        val server = LocalWebDashboardServer(
-            context = getApplication(),
-            port = desiredPort,
-            downloadDirProvider = { settingsManager.getDownloadDirectory() },
-            autoCategorizeProvider = { appSettings.value.autoCategorizeDownloads },
-            hubItemsProvider = { allHubItems.value },
-            clipboardProvider = { clipboardHistory.value },
-            pinProvider = {
-                val current = appSettings.value
-                if (current.bridgePinEnabled && current.bridgePin.length == 4) current.bridgePin else null
-            },
-            onFileReceived = { fileName, filePath, fileSize ->
-                viewModelScope.launch(Dispatchers.IO) {
-                    val fileType = classifyFileType(fileName)
-                    dao.insertItem(
-                        HubItemEntity(
-                            title = fileName,
-                            type = fileType,
-                            pathOrUrl = filePath,
-                            fileSize = fileSize,
-                            receivedSource = "WEB_DASHBOARD",
-                            status = "COMPLETED"
-                        )
-                    )
-                    showToast(str(R.string.bridge_file_received_toast, fileName))
+                val server = LocalWebDashboardServer(
+                    context = getApplication(),
+                    port = desiredPort,
+                    downloadDirProvider = { settingsManager.getDownloadDirectory() },
+                    autoCategorizeProvider = { appSettings.value.autoCategorizeDownloads },
+                    hubItemsProvider = { allHubItems.value },
+                    clipboardProvider = { clipboardHistory.value },
+                    pinProvider = {
+                        val current = appSettings.value
+                        if (current.bridgePinEnabled && current.bridgePin.length == 4) current.bridgePin else null
+                    },
+                    onFileReceived = { fileName, filePath, fileSize ->
+                        viewModelScope.launch(Dispatchers.IO) {
+                            val fileType = classifyFileType(fileName)
+                            dao.insertItem(
+                                HubItemEntity(
+                                    title = fileName,
+                                    type = fileType,
+                                    pathOrUrl = filePath,
+                                    fileSize = fileSize,
+                                    receivedSource = "WEB_DASHBOARD",
+                                    status = "COMPLETED"
+                                )
+                            )
+                            showToast(str(R.string.bridge_file_received_toast, fileName))
+                        }
+                    },
+                    onUrlReceived = { url ->
+                        viewModelScope.launch {
+                            downloadUrl(url = url)
+                        }
+                    },
+                    onClipboardReceived = { text ->
+                        viewModelScope.launch(Dispatchers.IO) {
+                            dao.insertClipboard(ClipboardEntity(content = text, senderName = str(R.string.bridge_sender_phone_web)))
+                            showToast(str(R.string.bridge_clipboard_received_toast, text.take(40)))
+                        }
+                    },
+                    onRemoteKey = { key ->
+                        handleRemoteKey(key)
+                    },
+                    onDeleteFile = { id ->
+                        val exists = allHubItems.value.any { it.id == id }
+                        if (exists) {
+                            deleteHubItem(id, deleteLocalFile = true)
+                        }
+                        exists
+                    },
+                    onDeleteClipboard = { id ->
+                        deleteClipboardItem(id)
+                    },
+                    onClearClipboard = {
+                        clearAllClipboard()
+                    }
+                )
+                started = server.start()
+                if (started) {
+                    webServer = server
                 }
-            },
-            onUrlReceived = { url ->
-                viewModelScope.launch {
-                    downloadUrl(url = url)
-                }
-            },
-            onClipboardReceived = { text ->
-                viewModelScope.launch(Dispatchers.IO) {
-                    dao.insertClipboard(ClipboardEntity(content = text, senderName = str(R.string.bridge_sender_phone_web)))
-                    showToast(str(R.string.bridge_clipboard_received_toast, text.take(40)))
-                }
-            },
-            onRemoteKey = { key ->
-                handleRemoteKey(key)
-            },
-            onDeleteFile = { id ->
-                val exists = allHubItems.value.any { it.id == id }
-                if (exists) {
-                    deleteHubItem(id, deleteLocalFile = true)
-                }
-                exists
-            },
-            onDeleteClipboard = { id ->
-                deleteClipboardItem(id)
-            },
-            onClearClipboard = {
-                clearAllClipboard()
+                _isServerRunning.value = started
             }
-        )
-        webServer = server
-        server.start()
-        _isServerRunning.value = true
+            if (!started) {
+                showToast("${str(R.string.bridge_server_stopped)} (port $desiredPort)")
+            }
+        }
     }
 
     private fun classifyFileType(fileName: String): String {
@@ -387,13 +416,15 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun stopServer() {
-        webServer?.stop()
-        webServer = null
-        _isServerRunning.value = false
+        synchronized(serverLock) {
+            webServer?.stop()
+            webServer = null
+            _isServerRunning.value = false
+        }
     }
 
     private fun generateFourDigitPin(): String {
-        return String.format("%04d", secureRandom.nextInt(10000))
+        return String.format(Locale.US, "%04d", secureRandom.nextInt(10000))
     }
 
     fun getBridgeDashboardUrl(ip: String = _localIpAddress.value, settings: AppSettings = appSettings.value): String {
@@ -408,30 +439,29 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleBridgePin(enabled: Boolean) {
-        val current = appSettings.value
-        val pin = if (enabled) {
-            current.bridgePin.takeIf { it.length == 4 } ?: generateFourDigitPin()
-        } else {
-            current.bridgePin
+        val updated = settingsManager.updateSettings { current ->
+            val pin = if (enabled) {
+                current.bridgePin.takeIf { it.length == 4 } ?: generateFourDigitPin()
+            } else {
+                current.bridgePin
+            }
+            current.copy(bridgePinEnabled = enabled, bridgePin = pin)
         }
-        settingsManager.updateSettings(current.copy(bridgePinEnabled = enabled, bridgePin = pin))
         if (enabled) {
-            showToast(str(R.string.bridge_pin_enabled_toast, pin))
+            showToast(str(R.string.bridge_pin_enabled_toast, updated.bridgePin))
         } else {
             showToast(str(R.string.bridge_pin_disabled_toast))
         }
     }
 
     fun regenerateBridgePin() {
-        val current = appSettings.value
         val newPin = generateFourDigitPin()
-        settingsManager.updateSettings(current.copy(bridgePinEnabled = true, bridgePin = newPin))
+        settingsManager.updateSettings { it.copy(bridgePinEnabled = true, bridgePin = newPin) }
         showToast(str(R.string.bridge_pin_regenerated_toast, newPin))
     }
 
     private fun markOptimizedNow() {
-        val current = appSettings.value
-        settingsManager.updateSettings(current.copy(lastOptimizedAt = System.currentTimeMillis()))
+        settingsManager.updateSettings { it.copy(lastOptimizedAt = System.currentTimeMillis()) }
     }
 
     private fun startOptimizationScheduler() {
@@ -464,7 +494,11 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 if (shouldRun) {
                     runCatching {
-                        optimizer.runBackgroundOptimization()
+                        val activePaths = dao.getActiveDownloadPathsOnce().toSet()
+                        optimizer.runBackgroundOptimization(
+                            activeDownloadPaths = activePaths,
+                            extraDownloadRoots = listOf(settingsManager.getDownloadDirectory())
+                        )
                         markOptimizedNow()
                         refreshSystemMemory()
                     }
@@ -484,13 +518,18 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setWebServerPort(port: Int) {
         if (port !in 1024..65535) return
-        updateSettings(appSettings.value.copy(webServerPort = port))
+        val portChanged = port != appSettings.value.webServerPort
+        settingsManager.updateSettings { it.copy(webServerPort = port) }
+        showToast(str(R.string.settings_saved_toast))
+        if (portChanged && _isServerRunning.value) {
+            startServer()
+        }
     }
 
     fun setAppLanguage(langCode: String) {
         val normalized = AppSettingsManager.normalizeLanguageCode(langCode) ?: "SYSTEM"
         if (appSettings.value.appLanguage == normalized) return
-        settingsManager.updateSettings(appSettings.value.copy(appLanguage = normalized))
+        settingsManager.updateSettings { it.copy(appLanguage = normalized) }
     }
 
     fun performExitCleanupIfEnabled(onDone: () -> Unit) {
@@ -512,11 +551,11 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
     fun startBackgroundOptimization() {
         viewModelScope.launch(Dispatchers.IO) {
             showToast(str(R.string.opt_toast_started))
-            val activePaths = allHubItems.value
-                .filter { it.status == "DOWNLOADING" || it.status == "PAUSED" }
-                .map { it.pathOrUrl }
-                .toSet()
-            optimizer.runBackgroundOptimization(activePaths)
+            val activePaths = dao.getActiveDownloadPathsOnce().toSet()
+            optimizer.runBackgroundOptimization(
+                activeDownloadPaths = activePaths,
+                extraDownloadRoots = listOf(settingsManager.getDownloadDirectory())
+            )
             markOptimizedNow()
             refreshSystemMemory()
             showToast(str(R.string.opt_toast_done))
@@ -527,55 +566,108 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
         optimizer.dismissProgress()
     }
 
-    fun downloadUrl(url: String, customTitle: String? = null) {
-        if (url.isBlank()) return
-        val baseDir = settingsManager.getDownloadDirectory()
-        val targetDir = if (appSettings.value.autoCategorizeDownloads) {
-            val ext = url.substringAfterLast(".").substringBefore("?").lowercase()
-            when {
-                ext == "apk" -> File(baseDir, "APK")
-                listOf("mp4", "mkv", "avi", "mov", "webm", "ts").contains(ext) -> File(baseDir, "Video")
-                listOf("mp3", "m4a", "flac", "wav", "aac", "ogg").contains(ext) -> File(baseDir, "Music")
-                listOf("jpg", "jpeg", "png", "webp", "gif").contains(ext) -> File(baseDir, "Images")
-                else -> baseDir
-            }.also { if (!it.exists()) it.mkdirs() }
-        } else {
-            baseDir
-        }
+    private fun extractUrlExtension(url: String): String {
+        val path = runCatching { Uri.parse(url).path }.getOrNull()
+            ?: url.substringBefore('?').substringBefore('#')
+        val leaf = path.substringAfterLast('/')
+        return if ('.' in leaf) leaf.substringAfterLast('.').lowercase(Locale.US) else ""
+    }
 
-        DownloadService.startDownload(
-            context = getApplication(),
-            url = url,
-            title = customTitle,
-            targetDir = targetDir.absolutePath,
-            maxThreads = appSettings.value.maxDownloadThreads
-        )
-        showToast(str(R.string.fetcher_added_toast, appSettings.value.maxDownloadThreads))
+    fun downloadUrl(url: String, customTitle: String? = null) {
+        val cleanUrl = url.trim()
+        if (cleanUrl.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val baseDir = settingsManager.getDownloadDirectory()
+            val settings = appSettings.value
+            val targetDir = if (settings.autoCategorizeDownloads) {
+                val ext = extractUrlExtension(cleanUrl)
+                when {
+                    ext == "apk" -> File(baseDir, "APK")
+                    listOf("mp4", "mkv", "avi", "mov", "webm", "ts").contains(ext) -> File(baseDir, "Video")
+                    listOf("mp3", "m4a", "flac", "wav", "aac", "ogg").contains(ext) -> File(baseDir, "Music")
+                    listOf("jpg", "jpeg", "png", "webp", "gif").contains(ext) -> File(baseDir, "Images")
+                    else -> baseDir
+                }.also { if (!it.exists()) it.mkdirs() }
+            } else {
+                baseDir
+            }
+
+            val started = DownloadService.startDownload(
+                context = getApplication(),
+                url = cleanUrl,
+                title = customTitle,
+                targetDir = targetDir.absolutePath,
+                maxThreads = settings.maxDownloadThreads
+            )
+            if (started) {
+                showToast(str(R.string.fetcher_added_toast, settings.maxDownloadThreads))
+            } else {
+                showToast(str(R.string.fetcher_status_failed))
+            }
+        }
     }
 
     fun pauseDownload(itemId: Int) {
-        DownloadService.pauseDownload(getApplication(), itemId)
-        showToast(str(R.string.fetcher_paused_toast))
+        if (DownloadService.pauseDownload(getApplication(), itemId)) {
+            showToast(str(R.string.fetcher_paused_toast))
+        } else {
+            MultiThreadDownloader.cancelActiveJob(itemId)
+            viewModelScope.launch(Dispatchers.IO) {
+                dao.getItemById(itemId)?.let { item ->
+                    dao.updateItem(item.copy(status = "PAUSED", downloadSpeed = str(R.string.dl_status_paused)))
+                }
+            }
+            showToast(str(R.string.fetcher_paused_toast))
+        }
     }
 
     fun resumeDownload(itemId: Int) {
-        DownloadService.resumeDownload(getApplication(), itemId)
-        showToast(str(R.string.fetcher_resumed_toast))
+        if (DownloadService.resumeDownload(getApplication(), itemId)) {
+            showToast(str(R.string.fetcher_resumed_toast))
+        } else {
+            showToast(str(R.string.fetcher_status_failed))
+        }
     }
 
     fun retryDownload(itemId: Int) {
-        DownloadService.retryDownload(getApplication(), itemId)
-        showToast(str(R.string.fetcher_retrying_toast))
+        if (DownloadService.retryDownload(getApplication(), itemId)) {
+            showToast(str(R.string.fetcher_retrying_toast))
+        } else {
+            showToast(str(R.string.fetcher_status_failed))
+        }
     }
 
     fun cancelDownload(itemId: Int) {
-        DownloadService.cancelDownload(getApplication(), itemId)
-        showToast(str(R.string.fetcher_cancelled_toast))
+        MultiThreadDownloader.cancelActiveJob(itemId)
+        viewModelScope.launch(Dispatchers.IO) {
+            val item = dao.getItemById(itemId)
+            if (item == null) {
+                return@launch
+            }
+            val wasActive = item.status == "DOWNLOADING" || item.status == "PAUSED"
+            if (wasActive && DownloadService.cancelDownload(getApplication(), itemId)) {
+                showToast(str(R.string.fetcher_cancelled_toast))
+                return@launch
+            }
+            // Directly clean up DB row and partial chunk files without starting a zombie DownloadService
+            val path = item.pathOrUrl
+            if (path.isNotBlank() && !path.startsWith("http://", ignoreCase = true) && !path.startsWith("https://", ignoreCase = true)) {
+                val file = File(path)
+                file.parentFile?.listFiles { child ->
+                    child.isFile && child.name.startsWith("${file.name}.part")
+                }?.forEach { part -> runCatching { part.delete() } }
+                if (item.status != "COMPLETED" && file.exists()) {
+                    runCatching { file.delete() }
+                }
+            }
+            dao.deleteItemById(itemId)
+            showToast(if (wasActive) str(R.string.fetcher_cancelled_toast) else str(R.string.hub_item_deleted))
+        }
     }
 
     fun setAdBlockerEnabled(enabled: Boolean) {
         if (appSettings.value.adBlockerEnabled == enabled) return
-        settingsManager.updateSettings(appSettings.value.copy(adBlockerEnabled = enabled))
+        settingsManager.updateSettings { it.copy(adBlockerEnabled = enabled) }
     }
 
     fun clearFinishedDownloads() {
@@ -596,10 +688,14 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playAudioQueue(items: List<HubItemEntity>, startIndex: Int) {
+        val targetId = items.getOrNull(startIndex)?.id
         val valid = items.filter { it.type == "AUDIO" }
-        if (valid.isEmpty() || startIndex !in valid.indices) return
+        if (valid.isEmpty()) return
+        val resolvedIndex = if (targetId != null) valid.indexOfFirst { it.id == targetId } else -1
+        val finalIndex = if (resolvedIndex >= 0) resolvedIndex else startIndex
+        if (finalIndex !in valid.indices) return
         _audioQueue.value = valid
-        _audioQueueIndex.value = startIndex
+        _audioQueueIndex.value = finalIndex
     }
 
     fun nextAudioTrack() {
@@ -624,6 +720,9 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playVideo(title: String, pathOrUrl: String) {
+        if (_audioQueue.value.isNotEmpty()) {
+            stopAudioQueue()
+        }
         _activeVideoToPlay.value = Pair(title, pathOrUrl)
     }
 
@@ -638,12 +737,28 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun getInstalledPackageLastUpdateTime(pkgName: String): Long? {
+        return try {
+            val pm = getApplication<Application>().packageManager
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(pkgName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(pkgName, 0)
+            }
+            info.lastUpdateTime
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun installApkFile(filePath: String) {
         val file = File(filePath)
         when (val result = appManager.installApk(file)) {
             is SideloadAppManager.InstallResult.Started -> {
                 pendingInstallApkFile = file
                 pendingInstallPackageName = result.packageName
+                pendingInstallPrevUpdateTime = result.packageName?.let { getInstalledPackageLastUpdateTime(it) }
                 pendingInstallTimestamp = System.currentTimeMillis()
             }
             SideloadAppManager.InstallResult.PermissionRequired -> {
@@ -670,18 +785,22 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
     fun onAppResumed() {
         val pendingFile = pendingInstallApkFile ?: return
         val pkgName = pendingInstallPackageName
+        val prevUpdateTime = pendingInstallPrevUpdateTime
         val startedAt = pendingInstallTimestamp
         // Only evaluate after returning from the system installer (at least 1 second elapsed)
         if (System.currentTimeMillis() - startedAt < 1000L) return
 
         pendingInstallApkFile = null
         pendingInstallPackageName = null
+        pendingInstallPrevUpdateTime = null
         pendingInstallTimestamp = 0L
 
         if (!appSettings.value.autoCleanApkAfterInstall) return
         viewModelScope.launch(Dispatchers.IO) {
-            val installed = pkgName != null && appManager.isPackageInstalled(pkgName)
-            if (installed && pendingFile.exists()) {
+            val currentUpdateTime = pkgName?.let { getInstalledPackageLastUpdateTime(it) }
+            val installSucceeded = currentUpdateTime != null &&
+                (prevUpdateTime == null || currentUpdateTime > prevUpdateTime)
+            if (installSucceeded && pendingFile.exists()) {
                 val fileName = pendingFile.name
                 val filePath = pendingFile.absolutePath
                 val deleted = runCatching { pendingFile.delete() }.getOrDefault(false)
@@ -736,9 +855,9 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
     fun recordBrowserVisit(title: String, url: String) {
         val cleanUrl = url.trim()
         if (cleanUrl.isBlank() || (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://"))) return
-        val latest = browserHistory.value.firstOrNull()
-        if (latest != null && latest.url == cleanUrl) return
         viewModelScope.launch(Dispatchers.IO) {
+            val latest = dao.getLatestHistoryOnce()
+            if (latest != null && latest.url == cleanUrl) return@launch
             dao.insertHistory(
                 BrowserHistoryEntity(
                     title = title.trim().ifBlank { cleanUrl },
@@ -752,10 +871,13 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleBrowserBookmark(title: String, url: String) {
         val cleanUrl = url.trim()
         if (cleanUrl.isBlank() || (!cleanUrl.startsWith("http://") && !cleanUrl.startsWith("https://"))) return
+        val normalizedKey = cleanUrl.trimEnd('/').lowercase(Locale.US)
         viewModelScope.launch(Dispatchers.IO) {
-            val exists = browserBookmarks.value.any { it.url == cleanUrl }
-            if (exists) {
-                dao.deleteBookmarkByUrl(cleanUrl)
+            val matches = dao.getBookmarksOnce().filter {
+                it.url.trim().trimEnd('/').lowercase(Locale.US) == normalizedKey
+            }
+            if (matches.isNotEmpty()) {
+                matches.forEach { dao.deleteHistoryById(it.id) }
                 showToast(str(R.string.fetcher_bookmark_removed_toast))
             } else {
                 dao.insertHistory(
@@ -808,7 +930,9 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
 
     fun renameLocalFile(file: File, newName: String, onRenamed: (File) -> Unit = {}) {
         val cleanName = newName.trim()
-        if (cleanName.isEmpty() || cleanName.contains('/') || cleanName.contains('\\')) {
+        if (cleanName.isEmpty() || cleanName == "." || cleanName == ".." ||
+            cleanName.contains('/') || cleanName.contains('\\')
+        ) {
             showToast(str(R.string.file_rename_error_toast))
             return
         }
@@ -816,16 +940,43 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
             showToast(str(R.string.file_rename_error_toast))
             return
         }
-        val target = File(parent, cleanName)
-        if (target.exists()) {
-            showToast(str(R.string.file_rename_error_toast))
-            return
-        }
         viewModelScope.launch(Dispatchers.IO) {
+            val target = File(parent, cleanName)
+            if (target.exists()) {
+                showToast(str(R.string.file_rename_error_toast))
+                return@launch
+            }
             val oldPath = file.absolutePath
+            val isDir = file.isDirectory
             val ok = runCatching { file.renameTo(target) }.getOrDefault(false)
             if (ok) {
-                runCatching { dao.updateItemPathAndTitle(oldPath, target.absolutePath, target.name) }
+                runCatching {
+                    if (isDir) {
+                        val oldPrefix = "$oldPath/"
+                        val children = dao.getItemsByPathPrefixOnce(oldPrefix)
+                        children.forEach { child ->
+                            val newChildPath = target.absolutePath + child.pathOrUrl.removePrefix(oldPath)
+                            dao.updateItem(child.copy(pathOrUrl = newChildPath))
+                        }
+                        dao.updateItemPathAndTitle(oldPath, target.absolutePath, target.name)
+                    } else {
+                        val newType = classifyFileType(target.name)
+                        val matches = dao.getItemsByPathPrefixOnce(oldPath).filter { it.pathOrUrl == oldPath }
+                        if (matches.isNotEmpty()) {
+                            matches.forEach { item ->
+                                dao.updateItem(
+                                    item.copy(
+                                        pathOrUrl = target.absolutePath,
+                                        title = target.name,
+                                        type = newType
+                                    )
+                                )
+                            }
+                        } else {
+                            dao.updateItemPathAndTitle(oldPath, target.absolutePath, target.name)
+                        }
+                    }
+                }
                 showToast(str(R.string.file_renamed_toast, target.name))
                 withContext(Dispatchers.Main) { onRenamed(target) }
             } else {
@@ -838,11 +989,32 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             val path = file.absolutePath
             val name = file.name
+            val isDir = file.isDirectory
             val deleted = runCatching {
-                if (file.isDirectory) file.deleteRecursively() else file.delete()
+                if (isDir) file.deleteRecursively() else file.delete()
             }.getOrDefault(false)
             if (deleted) {
-                runCatching { dao.deleteItemsByPath(path) }
+                runCatching {
+                    if (isDir) {
+                        dao.deleteItemsByPathOrPrefix(path, "$path/")
+                    } else {
+                        dao.deleteItemsByPath(path)
+                    }
+                }
+                val currentQueue = _audioQueue.value
+                val updatedQueue = if (isDir) {
+                    currentQueue.filterNot { it.pathOrUrl == path || it.pathOrUrl.startsWith("$path/") }
+                } else {
+                    currentQueue.filterNot { it.pathOrUrl == path }
+                }
+                if (updatedQueue.size != currentQueue.size) {
+                    _audioQueue.value = updatedQueue
+                    if (updatedQueue.isEmpty()) {
+                        _audioQueueIndex.value = -1
+                    } else if (_audioQueueIndex.value >= updatedQueue.size) {
+                        _audioQueueIndex.value = updatedQueue.lastIndex
+                    }
+                }
                 settingsManager.clearPlaybackPosition(path)
                 refreshSystemMemory()
                 showToast(str(R.string.file_deleted_toast, name))
@@ -888,21 +1060,22 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
             intent.getParcelableExtra(Intent.EXTRA_STREAM)
         }
 
-        if (sharedStream != null && mimeType != "text/plain") {
+        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
+
+        if (sharedStream != null && (mimeType != "text/plain" || sharedText.isNullOrBlank())) {
             importSharedUri(sharedStream)
             return true
         }
 
-        val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
         if (!sharedText.isNullOrBlank()) {
             val urlRegex = """https?://\S+""".toRegex()
-            val matchedUrl = urlRegex.find(sharedText)?.value
-            if (matchedUrl != null) {
+            val matchedUrl = urlRegex.find(sharedText)?.value?.trimEnd('.', ',', ')', ']', ';', '!', '?')
+            if (!matchedUrl.isNullOrBlank()) {
                 viewModelScope.launch(Dispatchers.IO) {
                     dao.insertClipboard(ClipboardEntity(content = matchedUrl, senderName = str(R.string.bridge_sender_shared)))
                 }
-                val ext = matchedUrl.substringAfterLast('.').substringBefore('?').lowercase()
-                val directDownloadExts = setOf("apk", "mp4", "mkv", "avi", "mov", "webm", "ts", "mp3", "m4a", "flac", "wav", "zip", "rar")
+                val ext = extractUrlExtension(matchedUrl)
+                val directDownloadExts = setOf("apk", "mp4", "mkv", "avi", "mov", "webm", "ts", "mp3", "m4a", "flac", "wav", "aac", "ogg", "zip", "rar")
                 if (ext in directDownloadExts) {
                     downloadUrl(matchedUrl)
                     _fetcherSubTab.value = 0
@@ -923,6 +1096,20 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
         return false
     }
 
+    private fun uniqueFile(dir: File, fileName: String): File {
+        var candidate = File(dir, fileName)
+        if (!candidate.exists()) return candidate
+        val dot = fileName.lastIndexOf('.')
+        val stem = if (dot > 0) fileName.substring(0, dot) else fileName
+        val ext = if (dot > 0) fileName.substring(dot) else ""
+        var counter = 1
+        while (candidate.exists()) {
+            candidate = File(dir, "${stem}_$counter$ext")
+            counter++
+        }
+        return candidate
+    }
+
     private fun importSharedUri(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             val app = getApplication<Application>()
@@ -936,7 +1123,17 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }.getOrNull()?.takeIf { it.isNotBlank() } ?: "shared_${System.currentTimeMillis()}"
 
-            val safeName = resolvedName.replace(Regex("""[\\/:*?"<>|]"""), "_")
+            val cleanedName = resolvedName
+                .substringAfterLast('/')
+                .substringAfterLast('\\')
+                .replace(Regex("""[\\/:*?"<>|]"""), "_")
+                .trim()
+                .trim('.')
+            val safeName = if (cleanedName.isBlank() || cleanedName == "." || cleanedName == "..") {
+                "shared_${System.currentTimeMillis()}"
+            } else {
+                cleanedName
+            }
             val baseDir = settingsManager.getDownloadDirectory()
             val fileType = classifyFileType(safeName)
             val targetDir = if (appSettings.value.autoCategorizeDownloads) {
@@ -949,18 +1146,21 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
                 }.also { if (!it.exists()) it.mkdirs() }
             } else baseDir
 
-            val outFile = File(targetDir, safeName)
+            val outFile = uniqueFile(targetDir, safeName)
             val copied = runCatching {
                 resolver.openInputStream(uri)?.use { input ->
                     outFile.outputStream().use { output -> input.copyTo(output) }
                 } ?: return@runCatching false
                 true
-            }.getOrDefault(false)
+            }.getOrElse {
+                runCatching { if (outFile.exists()) outFile.delete() }
+                false
+            }
 
             if (copied && outFile.exists()) {
                 dao.insertItem(
                     HubItemEntity(
-                        title = safeName,
+                        title = outFile.name,
                         type = fileType,
                         pathOrUrl = outFile.absolutePath,
                         fileSize = outFile.length(),
@@ -970,18 +1170,23 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 refreshSystemMemory()
                 _selectedTab.value = 3
-                showToast(str(R.string.share_received_file_toast, safeName))
+                showToast(str(R.string.share_received_file_toast, outFile.name))
             } else {
+                runCatching { if (outFile.exists()) outFile.delete() }
                 showToast(str(R.string.share_received_file_error_toast))
             }
         }
     }
 
     fun deleteHubItem(id: Int, deleteLocalFile: Boolean = true) {
+        MultiThreadDownloader.cancelActiveJob(id)
         viewModelScope.launch(Dispatchers.IO) {
             val item = dao.getItemById(id)
             var deletedLocalFile = false
             if (item != null) {
+                if (item.status == "DOWNLOADING" || item.status == "PAUSED") {
+                    DownloadService.cancelDownload(getApplication(), id)
+                }
                 val pathOrUrl = item.pathOrUrl
                 val isRemote = pathOrUrl.startsWith("http://", ignoreCase = true) ||
                     pathOrUrl.startsWith("https://", ignoreCase = true)
@@ -1065,18 +1270,44 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
         _toastMessage.value = null
     }
 
+    private fun readTextBounded(input: InputStream, maxBytes: Int = 15 * 1024 * 1024): String {
+        val baos = ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        var total = 0
+        while (true) {
+            val read = input.read(buffer)
+            if (read == -1) break
+            total += read
+            if (total > maxBytes) {
+                throw IllegalStateException("File exceeds maximum allowed size (${maxBytes / (1024 * 1024)} MB)")
+            }
+            baos.write(buffer, 0, read)
+        }
+        return baos.toString(Charsets.UTF_8.name())
+    }
+
     fun importIptvPlaylist(m3uUrl: String) {
-        if (m3uUrl.isBlank()) return
+        val trimmed = m3uUrl.trim()
+        if (trimmed.isBlank()) return
+        if (!trimmed.startsWith("http://", ignoreCase = true) && !trimmed.startsWith("https://", ignoreCase = true)) {
+            showToast(str(R.string.hub_iptv_load_error))
+            return
+        }
         viewModelScope.launch(Dispatchers.IO) {
+            var connection: HttpURLConnection? = null
             try {
-                val urlObj = URL(m3uUrl.trim())
-                val connection = urlObj.openConnection()
-                connection.connectTimeout = 8000
-                connection.readTimeout = 8000
-                val content = connection.getInputStream().bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val urlObj = URL(trimmed)
+                connection = (urlObj.openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 10000
+                    instanceFollowRedirects = true
+                }
+                val content = connection.inputStream.use { readTextBounded(it) }
                 importIptvContent(content)
             } catch (e: Exception) {
                 showToast(str(R.string.hub_iptv_import_error, e.localizedMessage ?: ""))
+            } finally {
+                connection?.disconnect()
             }
         }
     }
@@ -1085,7 +1316,7 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val resolver = getApplication<Application>().contentResolver
-                val content = resolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val content = resolver.openInputStream(uri)?.use { readTextBounded(it) }.orEmpty()
                 importIptvContent(content)
             } catch (e: Exception) {
                 showToast(str(R.string.hub_iptv_import_error, e.localizedMessage ?: ""))
@@ -1121,7 +1352,7 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val cleanTitle = title.trim().ifBlank { cleanUrl.substringAfterLast('/').substringBefore('?').ifBlank { cleanUrl } }
-        val cleanGroup = group.trim().ifBlank { str(R.string.hub_iptv_group_default) }
+        val cleanGroup = group.replace("|", "/").trim().ifBlank { str(R.string.hub_iptv_group_default) }
         viewModelScope.launch(Dispatchers.IO) {
             val existingUrls = dao.getItemsByTypeOnce("IPTV").map { it.pathOrUrl.trim() }
             if (cleanUrl in existingUrls) {
@@ -1150,9 +1381,14 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val cleanTitle = title.trim().ifBlank { cleanUrl.substringAfterLast('/').substringBefore('?').ifBlank { cleanUrl } }
-        val cleanGroup = group.trim().ifBlank { str(R.string.hub_iptv_group_default) }
+        val cleanGroup = group.replace("|", "/").trim().ifBlank { str(R.string.hub_iptv_group_default) }
         viewModelScope.launch(Dispatchers.IO) {
             val existing = dao.getItemById(channelId) ?: return@launch
+            val duplicateExists = dao.getItemsByTypeOnce("IPTV").any { it.id != channelId && it.pathOrUrl.trim() == cleanUrl }
+            if (duplicateExists) {
+                showToast(str(R.string.hub_iptv_channel_exists_toast))
+                return@launch
+            }
             val oldUrl = existing.pathOrUrl
             val logo = existing.receivedSource.split("|").getOrNull(2).orEmpty()
             dao.updateItem(
@@ -1206,8 +1442,9 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
     fun runDiskAnalysis() {
         viewModelScope.launch {
             _diskAnalysis.value = _diskAnalysis.value.copy(isScanning = true)
+            val downloadDir = withContext(Dispatchers.IO) { settingsManager.getDownloadDirectory() }
             val result = DiskUsageAnalyzer(localizedContext()).analyzeDisk(
-                extraRoots = listOf(settingsManager.getDownloadDirectory())
+                extraRoots = listOf(downloadDir)
             )
             _diskAnalysis.value = result
             showToast(str(R.string.disk_analyzer_scan_toast, formatFileSize(result.totalJunkBytes)))
@@ -1236,13 +1473,11 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearTvJunk() {
         viewModelScope.launch {
-            val freedBytes = DiskUsageAnalyzer(localizedContext()).clearJunkFiles()
-            _diskAnalysis.value = _diskAnalysis.value.copy(
-                totalJunkBytes = 0L,
-                totalJunkFiles = 0,
-                categories = emptyList(),
-                isCleaned = true
-            )
+            val analyzer = DiskUsageAnalyzer(localizedContext())
+            val downloadDir = withContext(Dispatchers.IO) { settingsManager.getDownloadDirectory() }
+            val freedBytes = analyzer.clearJunkFiles(extraRoots = listOf(downloadDir))
+            val refreshed = analyzer.analyzeDisk(extraRoots = listOf(downloadDir))
+            _diskAnalysis.value = refreshed.copy(isCleaned = refreshed.totalJunkBytes == 0L)
             refreshSystemMemory()
             showToast(str(R.string.disk_analyzer_cleaned_toast, formatFileSize(freedBytes)))
         }
@@ -1250,17 +1485,18 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
 
     fun connectNetworkShare(config: NetworkShareConfig, targetPath: String = "") {
         val resolvedPath = targetPath.ifBlank { config.basePath.ifBlank { "/" } }
-        viewModelScope.launch {
+        networkBrowseJob?.cancel()
+        networkBrowseJob = viewModelScope.launch {
             _isNetworkLoading.value = true
-            _currentConnectedShare.value = config
-            _currentSharePath.value = resolvedPath
             val res = NetworkShareManager(localizedContext()).listFtpFiles(config, resolvedPath)
+            if (!isActive) return@launch
             _isNetworkLoading.value = false
             res.onSuccess { files ->
+                _currentConnectedShare.value = config
+                _currentSharePath.value = resolvedPath
                 _activeShareFiles.value = files
                 showToast(str(R.string.network_connected_toast, config.name, files.size))
             }.onFailure { err ->
-                _activeShareFiles.value = emptyList()
                 showToast(str(R.string.network_connect_error, err.message ?: ""))
             }
         }
@@ -1323,18 +1559,20 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
                 isStreaming = false
             )
             try {
-                val baseDir = settingsManager.getDownloadDirectory()
+                val baseDir = withContext(Dispatchers.IO) { settingsManager.getDownloadDirectory() }
                 val fileType = classifyFileType(item.name)
-                val destDir = if (appSettings.value.autoCategorizeDownloads) {
-                    when (fileType) {
-                        "APK" -> File(baseDir, "APK")
-                        "VIDEO" -> File(baseDir, "Video")
-                        "AUDIO" -> File(baseDir, "Music")
-                        "IMAGE" -> File(baseDir, "Images")
-                        else -> baseDir
-                    }.also { if (!it.exists()) it.mkdirs() }
-                } else {
-                    baseDir
+                val destDir = withContext(Dispatchers.IO) {
+                    if (appSettings.value.autoCategorizeDownloads) {
+                        when (fileType) {
+                            "APK" -> File(baseDir, "APK")
+                            "VIDEO" -> File(baseDir, "Video")
+                            "AUDIO" -> File(baseDir, "Music")
+                            "IMAGE" -> File(baseDir, "Images")
+                            else -> baseDir
+                        }.also { if (!it.exists()) it.mkdirs() }
+                    } else {
+                        baseDir
+                    }
                 }
 
                 val res = NetworkShareManager(localizedContext()).downloadFtpFile(
@@ -1375,6 +1613,9 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun disconnectNetworkShare() {
+        networkBrowseJob?.cancel()
+        networkBrowseJob = null
+        _isNetworkLoading.value = false
         _currentConnectedShare.value = null
         _currentSharePath.value = "/"
         _activeShareFiles.value = emptyList()
@@ -1413,10 +1654,13 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
             runCatching {
                 val favs = _favoriteChannelUrls.value
                 val channels = dao.getItemsByTypeOnce("IPTV").map { item ->
+                    val parts = item.receivedSource.split("|")
                     IptvBackupItem(
                         title = item.title,
                         url = item.pathOrUrl,
-                        isFavorite = item.pathOrUrl in favs
+                        isFavorite = item.pathOrUrl in favs,
+                        group = parts.getOrNull(1).orEmpty().trim(),
+                        logo = parts.getOrNull(2).orEmpty().trim()
                     )
                 }
                 val bookmarks = dao.getBookmarksOnce().map { bm ->
@@ -1445,7 +1689,7 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             val raw = runCatching {
                 val resolver = getApplication<Application>().contentResolver
-                resolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                resolver.openInputStream(uri)?.use { readTextBounded(it) }
                     ?: error(str(R.string.error_stream_unavailable))
             }.getOrNull()
 
@@ -1454,28 +1698,44 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
 
-            val payload = BackupManager.decode(raw, appSettings.value).getOrNull()
+            val prevSettings = appSettings.value
+            val payload = BackupManager.decode(raw, prevSettings).getOrNull()
             if (payload == null) {
                 showToast(str(R.string.settings_backup_import_error))
                 return@launch
             }
 
+            var languageChanged = false
             payload.settings?.let { restoredSettings ->
-                val portChanged = restoredSettings.webServerPort != appSettings.value.webServerPort
-                settingsManager.updateSettings(restoredSettings)
+                val fixedSettings = if (restoredSettings.bridgePinEnabled && restoredSettings.bridgePin.length != 4) {
+                    restoredSettings.copy(bridgePin = generateFourDigitPin())
+                } else {
+                    restoredSettings
+                }
+                val portChanged = fixedSettings.webServerPort != prevSettings.webServerPort
+                languageChanged = fixedSettings.appLanguage != prevSettings.appLanguage
+                settingsManager.updateSettings(fixedSettings)
                 if (portChanged && _isServerRunning.value) {
-                    withContext(Dispatchers.Main) { startServer() }
+                    startServer()
                 }
             }
 
-            // Merge network shares (deduplicate by host + port + basePath)
+            // Merge network shares (deduplicate by host + port + basePath AND ensure unique IDs)
             val existingShares = _networkShares.value.toMutableList()
-            val shareKeys = existingShares.map { "${it.host.lowercase()}:${it.port}:${it.basePath}" }.toMutableSet()
+            val shareKeys = existingShares.map { "${it.host.lowercase(Locale.US)}:${it.port}:${it.basePath}" }.toMutableSet()
+            val shareIds = existingShares.map { it.id }.toMutableSet()
             var addedShares = 0
             payload.networkShares.forEach { share ->
-                val key = "${share.host.lowercase()}:${share.port}:${share.basePath}"
+                val key = "${share.host.lowercase(Locale.US)}:${share.port}:${share.basePath}"
                 if (shareKeys.add(key)) {
-                    existingShares.add(share)
+                    val uniqueShare = if (shareIds.add(share.id)) {
+                        share
+                    } else {
+                        val newId = UUID.randomUUID().toString()
+                        shareIds.add(newId)
+                        share.copy(id = newId)
+                    }
+                    existingShares.add(uniqueShare)
                     addedShares++
                 }
             }
@@ -1484,19 +1744,22 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
                 settingsManager.saveNetworkShares(existingShares)
             }
 
-            // Merge IPTV channels (deduplicate by URL) & favorites
+            // Merge IPTV channels (deduplicate by URL) & favorites while preserving group & logo
             val existingChannelUrls = dao.getItemsByTypeOnce("IPTV").map { it.pathOrUrl.trim() }.toMutableSet()
             val updatedFavs = _favoriteChannelUrls.value.toMutableSet()
+            val defaultGroup = str(R.string.hub_iptv_group_default)
             var addedChannels = 0
             payload.iptvChannels.forEach { ch ->
                 if (existingChannelUrls.add(ch.url)) {
+                    val safeGroup = ch.group.replace("|", "/").trim().ifBlank { defaultGroup }
+                    val safeLogo = ch.logo.trim()
                     dao.insertItem(
                         HubItemEntity(
                             title = ch.title,
                             type = "IPTV",
                             pathOrUrl = ch.url,
                             fileSize = 0L,
-                            receivedSource = "IPTV_PLAYLIST",
+                            receivedSource = "IPTV|$safeGroup|$safeLogo",
                             status = "COMPLETED",
                             progress = 100
                         )
@@ -1514,11 +1777,11 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
 
             // Merge browser bookmarks (deduplicate by URL)
             val existingBookmarkUrls = dao.getBookmarksOnce()
-                .map { it.url.trimEnd('/').lowercase() }
+                .map { it.url.trimEnd('/').lowercase(Locale.US) }
                 .toMutableSet()
             var addedBookmarks = 0
             payload.bookmarks.forEach { bm ->
-                val key = bm.url.trimEnd('/').lowercase()
+                val key = bm.url.trimEnd('/').lowercase(Locale.US)
                 if (existingBookmarkUrls.add(key)) {
                     dao.insertHistory(
                         BrowserHistoryEntity(
@@ -1532,6 +1795,9 @@ class HubitViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             showToast(str(R.string.settings_backup_import_success, addedChannels, addedBookmarks, addedShares))
+            if (languageChanged) {
+                _recreateActivityEvent.emit(Unit)
+            }
         }
     }
 

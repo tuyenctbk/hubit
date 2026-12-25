@@ -123,6 +123,7 @@ fun RenameFileDialog(
         confirmButton = {
             Button(
                 onClick = { onConfirm(newName.trim()) },
+                enabled = newName.trim().isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary)
             ) {
                 Text(stringResource(R.string.action_save), color = Color.Black, fontWeight = FontWeight.Bold)
@@ -144,7 +145,7 @@ fun handleOpenFile(
 ) {
     when (item.extension) {
         "apk" -> viewModel.installApkFile(item.file.absolutePath)
-        "mp4", "mkv", "avi", "mov", "webm", "ts", "mp3", "m4a", "flac", "wav" ->
+        "mp4", "mkv", "avi", "mov", "webm", "ts", "mp3", "m4a", "flac", "wav", "aac", "ogg" ->
             viewModel.playVideo(item.name, item.file.absolutePath)
         "jpg", "jpeg", "png", "webp", "gif" -> onPreviewImage(item)
         else -> viewModel.showToast(context.getString(R.string.file_selected_toast, item.name, formatFileSize(item.sizeBytes)))
@@ -173,7 +174,8 @@ fun shareLocalFile(context: Context, file: File, viewModel: HubitViewModel) {
 
 fun detectStorageDrives(context: Context): List<StorageDrive> {
     val drives = mutableListOf<StorageDrive>()
-    val hubitDir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Hubit")
+    val baseDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
+    val hubitDir = File(baseDir, "Hubit")
     if (!hubitDir.exists()) hubitDir.mkdirs()
     drives.add(StorageDrive(context.getString(R.string.settings_storage_internal_hubit), hubitDir.absolutePath, Icons.Default.Download, false))
 
@@ -202,5 +204,5 @@ fun detectStorageDrives(context: Context): List<StorageDrive> {
             }
         }
     }
-    return drives
+    return drives.distinctBy { it.path }
 }

@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.db.HubItemEntity
 import com.example.ui.theme.AccentOrange
@@ -214,11 +215,17 @@ fun ImageViewerDialog(
     pathOrUrl: String,
     onDismiss: () -> Unit
 ) {
+    val isRemote = remember(pathOrUrl) { isRemoteMediaPath(pathOrUrl) }
     var bitmap by remember(pathOrUrl) { mutableStateOf<Bitmap?>(null) }
-    var isLoading by remember(pathOrUrl) { mutableStateOf(true) }
+    var isLoading by remember(pathOrUrl) { mutableStateOf(!isRemote) }
     var loadError by remember(pathOrUrl) { mutableStateOf(false) }
 
-    LaunchedEffect(pathOrUrl) {
+    LaunchedEffect(pathOrUrl, isRemote) {
+        if (isRemote) {
+            isLoading = false
+            loadError = false
+            return@LaunchedEffect
+        }
         isLoading = true
         loadError = false
         val decoded = withContext(Dispatchers.IO) {
@@ -235,6 +242,25 @@ fun ImageViewerDialog(
     ) {
         Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
             when {
+                isRemote -> {
+                    AsyncImage(
+                        model = pathOrUrl,
+                        contentDescription = title,
+                        contentScale = ContentScale.Fit,
+                        onError = { loadError = true },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = 64.dp, bottom = 16.dp, start = 16.dp, end = 16.dp)
+                    )
+                    if (loadError) {
+                        Text(
+                            text = stringResource(R.string.hub_image_load_error),
+                            color = TextSecondary,
+                            fontSize = 15.sp,
+                            modifier = Modifier.align(Alignment.Center).padding(24.dp)
+                        )
+                    }
+                }
                 isLoading -> {
                     CircularProgressIndicator(color = CyanPrimary, modifier = Modifier.align(Alignment.Center))
                 }

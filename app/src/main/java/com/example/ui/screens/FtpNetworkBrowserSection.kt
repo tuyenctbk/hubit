@@ -306,7 +306,7 @@ fun FtpNetworkBrowserContent(
     } else {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
             items(filteredRemoteFiles, key = { it.path }) { item ->
-                val isMedia = listOf("mp4", "mkv", "avi", "mov", "webm", "ts", "mp3", "m4a", "flac")
+                val isMedia = listOf("mp4", "mkv", "avi", "mov", "webm", "ts", "mp3", "m4a", "flac", "wav", "aac", "ogg")
                     .any { item.name.endsWith(".$it", ignoreCase = true) }
                 val selectedToast = stringResource(R.string.network_selected_file_toast, item.name)
                 Card(

@@ -49,12 +49,15 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -98,7 +101,9 @@ fun TvFileBrowserSubScreen(viewModel: HubitViewModel) {
     var selectedDrive by remember { mutableStateOf(storageDrives.firstOrNull()?.path ?: "") }
     var currentDirectory by remember {
         mutableStateOf(
-            File(selectedDrive.ifEmpty { context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.absolutePath ?: "/storage/emulated/0" })
+            File(selectedDrive.ifEmpty {
+                (context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir).absolutePath
+            })
         )
     }
 
@@ -117,34 +122,42 @@ fun TvFileBrowserSubScreen(viewModel: HubitViewModel) {
     var pendingDeleteShare by remember { mutableStateOf<NetworkShareConfig?>(null) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
 
-    val fileList = remember(currentDirectory, filterType, searchQuery, sortOption, refreshTick) {
-        try {
-            val files = currentDirectory.listFiles()?.toList() ?: emptyList()
-            val filtered = files.map { f ->
-                FileItem(
-                    file = f,
-                    name = f.name,
-                    isDirectory = f.isDirectory,
-                    sizeBytes = if (f.isDirectory) 0L else f.length(),
-                    lastModified = f.lastModified(),
-                    extension = f.extension.lowercase()
-                )
-            }.filter { item ->
-                val matchesSearch = searchQuery.isBlank() || item.name.contains(searchQuery, ignoreCase = true)
-                val matchesFilter = when (filterType) {
-                    "FOLDERS" -> item.isDirectory
-                    "APK" -> item.extension == "apk"
-                    "VIDEO" -> listOf("mp4", "mkv", "avi", "mov", "webm", "ts").contains(item.extension)
-                    "AUDIO" -> listOf("mp3", "m4a", "flac", "wav", "aac").contains(item.extension)
-                    "IMAGE" -> listOf("jpg", "jpeg", "png", "webp", "gif").contains(item.extension)
-                    else -> true
+    var rawFiles by remember { mutableStateOf<List<FileItem>>(emptyList()) }
+
+    LaunchedEffect(currentDirectory, refreshTick) {
+        rawFiles = withContext(Dispatchers.IO) {
+            try {
+                val files = currentDirectory.listFiles()?.toList() ?: emptyList()
+                files.map { f ->
+                    FileItem(
+                        file = f,
+                        name = f.name,
+                        isDirectory = f.isDirectory,
+                        sizeBytes = if (f.isDirectory) 0L else f.length(),
+                        lastModified = f.lastModified(),
+                        extension = f.extension.lowercase()
+                    )
                 }
-                matchesSearch && matchesFilter
+            } catch (_: Exception) {
+                emptyList()
             }
-            sortFileItems(filtered, sortOption)
-        } catch (_: Exception) {
-            emptyList()
         }
+    }
+
+    val fileList = remember(rawFiles, filterType, searchQuery, sortOption) {
+        val filtered = rawFiles.filter { item ->
+            val matchesSearch = searchQuery.isBlank() || item.name.contains(searchQuery, ignoreCase = true)
+            val matchesFilter = when (filterType) {
+                "FOLDERS" -> item.isDirectory
+                "APK" -> item.extension == "apk"
+                "VIDEO" -> listOf("mp4", "mkv", "avi", "mov", "webm", "ts").contains(item.extension)
+                "AUDIO" -> listOf("mp3", "m4a", "flac", "wav", "aac", "ogg").contains(item.extension)
+                "IMAGE" -> listOf("jpg", "jpeg", "png", "webp", "gif").contains(item.extension)
+                else -> true
+            }
+            matchesSearch && matchesFilter
+        }
+        sortFileItems(filtered, sortOption)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -163,6 +176,7 @@ fun TvFileBrowserSubScreen(viewModel: HubitViewModel) {
             onSelectDrive = { drive ->
                 isNetworkMode = false
                 selectedDrive = drive.path
+                searchQuery = ""
                 currentDirectory = File(drive.path)
             },
             onSelectNetworkMode = { isNetworkMode = true },
@@ -173,8 +187,16 @@ fun TvFileBrowserSubScreen(viewModel: HubitViewModel) {
                 viewModel.updateSettings(appSettings.copy(defaultViewMode = if (grid) "GRID" else "LIST"))
             },
             onNavigateUpLocal = {
+                val rootPath = selectedDrive.trimEnd('/')
+                val curPath = currentDirectory.absolutePath.trimEnd('/')
+                if (rootPath.isNotEmpty() && curPath == rootPath) {
+                    return@TvFileBrowserHeaderCard
+                }
                 currentDirectory.parentFile?.let { parent ->
-                    if (parent.canRead()) currentDirectory = parent
+                    if (parent.canRead()) {
+                        searchQuery = ""
+                        currentDirectory = parent
+                    }
                 }
             },
             onSearchQueryChange = { searchQuery = it },
@@ -246,6 +268,7 @@ fun TvFileBrowserSubScreen(viewModel: HubitViewModel) {
                             item = item,
                             onClick = {
                                 if (item.isDirectory) {
+                                    searchQuery = ""
                                     currentDirectory = item.file
                                 } else {
                                     handleOpenFile(item, viewModel, context) { previewImageFile = it }
@@ -265,6 +288,7 @@ fun TvFileBrowserSubScreen(viewModel: HubitViewModel) {
                             item = item,
                             onClick = {
                                 if (item.isDirectory) {
+                                    searchQuery = ""
                                     currentDirectory = item.file
                                 } else {
                                     handleOpenFile(item, viewModel, context) { previewImageFile = it }

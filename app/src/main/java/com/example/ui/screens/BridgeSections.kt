@@ -150,7 +150,9 @@ fun BridgeServerCard(
                 Switch(
                     checked = isServerRunning,
                     onCheckedChange = onToggleServer,
-                    modifier = Modifier.testTag("bridge_server_switch"),
+                    modifier = Modifier
+                        .testTag("bridge_server_switch")
+                        .dpadFocusable(shape = RoundedCornerShape(16.dp)),
                     colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = CyanPrimary)
                 )
             }
@@ -270,7 +272,9 @@ fun BridgeServerCard(
                 Switch(
                     checked = settings.bridgePinEnabled,
                     onCheckedChange = onTogglePin,
-                    modifier = Modifier.testTag("bridge_pin_switch"),
+                    modifier = Modifier
+                        .testTag("bridge_pin_switch")
+                        .dpadFocusable(shape = RoundedCornerShape(16.dp)),
                     colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = EmeraldTertiary)
                 )
             }
@@ -359,8 +363,12 @@ fun BridgeClipboardItemCard(
                 IconButton(onClick = onCopy, modifier = Modifier.dpadFocusable(shape = CircleShape)) {
                     Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.action_copy), tint = CyanPrimary)
                 }
-                if (item.content.startsWith("http://") || item.content.startsWith("https://")) {
-                    IconButton(onClick = { onOpenUrl(item.content) }, modifier = Modifier.dpadFocusable(shape = CircleShape)) {
+                val trimmedContent = item.content.trim()
+                val isSingleLineUrl = !trimmedContent.contains('\n') && !trimmedContent.contains(' ') &&
+                    (trimmedContent.startsWith("http://", ignoreCase = true) ||
+                        trimmedContent.startsWith("https://", ignoreCase = true))
+                if (isSingleLineUrl) {
+                    IconButton(onClick = { onOpenUrl(trimmedContent) }, modifier = Modifier.dpadFocusable(shape = CircleShape)) {
                         Icon(Icons.Default.OpenInBrowser, contentDescription = stringResource(R.string.action_open), tint = EmeraldTertiary)
                     }
                 }
@@ -409,7 +417,7 @@ fun ClearClipboardConfirmDialog(
 private fun BridgeQrBox(qrBitmap: ImageBitmap?, url: String, qrSize: Dp) {
     Box(
         modifier = Modifier
-            .background(Color.White, RoundedCornerShape(12.dp))
+            .background(if (qrBitmap != null) Color.White else DarkBorder, RoundedCornerShape(12.dp))
             .padding(10.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -422,10 +430,10 @@ private fun BridgeQrBox(qrBitmap: ImageBitmap?, url: String, qrSize: Dp) {
             )
         } else {
             Icon(
-                Icons.Default.QrCode2,
-                contentDescription = stringResource(R.string.bridge_qr_content_desc, url),
-                tint = Color.Black,
-                modifier = Modifier.size(qrSize * 0.6f)
+                Icons.Default.WifiOff,
+                contentDescription = stringResource(R.string.bridge_offline_title),
+                tint = TextSecondary,
+                modifier = Modifier.size(qrSize * 0.45f)
             )
         }
     }

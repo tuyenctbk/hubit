@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Environment
 import android.os.StatFs
 import com.example.R
+import com.example.data.AppSettingsManager
 import com.example.data.model.SystemMemoryInfo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,25 +51,35 @@ class SystemOptimizer(private val context: Context) {
         }
     }
 
+    private fun localizedCtx(): Context = AppSettingsManager.wrapContextWithLocale(context)
+
     fun getMemoryInfo(): SystemMemoryInfo {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memInfo = ActivityManager.MemoryInfo()
         am.getMemoryInfo(memInfo)
 
-        val totalRamMb = memInfo.totalMem / (1024 * 1024)
-        val freeRamMb = memInfo.availMem / (1024 * 1024)
-        val usedRamMb = totalRamMb - freeRamMb
-        val ramUsagePercent = ((usedRamMb.toDouble() / totalRamMb.toDouble()) * 100).toInt()
+        val totalRamMb = (memInfo.totalMem / (1024 * 1024)).coerceAtLeast(0L)
+        val freeRamMb = (memInfo.availMem / (1024 * 1024)).coerceIn(0L, totalRamMb)
+        val usedRamMb = (totalRamMb - freeRamMb).coerceAtLeast(0L)
+        val ramUsagePercent = if (totalRamMb > 0L) {
+            ((usedRamMb.toDouble() / totalRamMb.toDouble()) * 100).toInt().coerceIn(0, 100)
+        } else {
+            0
+        }
 
         val stat = StatFs(Environment.getExternalStorageDirectory().path)
-        val totalBytes = stat.totalBytes
-        val freeBytes = stat.availableBytes
-        val usedBytes = totalBytes - freeBytes
+        val totalBytes = stat.totalBytes.coerceAtLeast(0L)
+        val freeBytes = stat.availableBytes.coerceIn(0L, totalBytes)
+        val usedBytes = (totalBytes - freeBytes).coerceAtLeast(0L)
 
         val totalStorageGb = Math.round((totalBytes.toDouble() / (1024 * 1024 * 1024)) * 10.0) / 10.0
         val usedStorageGb = Math.round((usedBytes.toDouble() / (1024 * 1024 * 1024)) * 10.0) / 10.0
         val freeStorageGb = Math.round((freeBytes.toDouble() / (1024 * 1024 * 1024)) * 10.0) / 10.0
-        val storageUsagePercent = ((usedBytes.toDouble() / totalBytes.toDouble()) * 100).toInt()
+        val storageUsagePercent = if (totalBytes > 0L) {
+            ((usedBytes.toDouble() / totalBytes.toDouble()) * 100).toInt().coerceIn(0, 100)
+        } else {
+            0
+        }
 
         val cacheSizeMb = calculateCacheSizeMb()
 
@@ -86,17 +97,18 @@ class SystemOptimizer(private val context: Context) {
     }
 
     private fun calculateCacheSizeMb(): Long {
+        val nowMs = System.currentTimeMillis()
         var size = 0L
-        context.cacheDir?.let { size += getFolderSize(it) }
-        context.externalCacheDir?.let { size += getFolderSize(it) }
+        context.cacheDir?.let { size += getCleanableCacheSize(it, nowMs) }
+        context.externalCacheDir?.let { size += getCleanableCacheSize(it, nowMs) }
         return size / (1024 * 1024)
     }
 
-    private fun getFolderSize(file: File): Long {
+    private fun getCleanableCacheSize(file: File, nowMs: Long): Long {
         var size = 0L
         if (file.isDirectory) {
-            file.listFiles()?.forEach { child -> size += getFolderSize(child) }
-        } else {
+            file.listFiles()?.forEach { child -> size += getCleanableCacheSize(child, nowMs) }
+        } else if (!isProtectedCacheFile(file, nowMs)) {
             size += file.length()
         }
         return size
@@ -152,16 +164,20 @@ class SystemOptimizer(private val context: Context) {
      * Executes background optimization cleaning stale app cache and orphaned partial download chunks
      * while protecting active stream/download buffers and reporting localized progress updates.
      */
-    suspend fun runBackgroundOptimization(activeDownloadPaths: Set<String> = emptySet()): OptimizationProgress {
+    suspend fun runBackgroundOptimization(
+        activeDownloadPaths: Set<String> = emptySet(),
+        extraDownloadRoots: List<File> = emptyList()
+    ): OptimizationProgress {
         if (_optimizationProgress.value.isRunning) {
             return _optimizationProgress.value
         }
 
+        val ctx = localizedCtx()
         val nowMs = System.currentTimeMillis()
 
         _optimizationProgress.value = OptimizationProgress(
             isRunning = true,
-            stage = context.getString(R.string.opt_stage_scanning),
+            stage = ctx.getString(R.string.opt_stage_scanning),
             progressPercent = 10,
             freedCacheMb = 0,
             freedRamMb = 0,
@@ -170,13 +186,13 @@ class SystemOptimizer(private val context: Context) {
         delay(120)
 
         _optimizationProgress.value = _optimizationProgress.value.copy(
-            stage = context.getString(R.string.opt_stage_analyzing),
+            stage = ctx.getString(R.string.opt_stage_analyzing),
             progressPercent = 30
         )
         delay(120)
 
         _optimizationProgress.value = _optimizationProgress.value.copy(
-            stage = context.getString(R.string.opt_stage_cleaning_cache),
+            stage = ctx.getString(R.string.opt_stage_cleaning_cache),
             progressPercent = 55
         )
         var cleanedFiles = 0
@@ -193,24 +209,28 @@ class SystemOptimizer(private val context: Context) {
         }
 
         _optimizationProgress.value = _optimizationProgress.value.copy(
-            stage = context.getString(R.string.opt_stage_cleaning_chunks),
+            stage = ctx.getString(R.string.opt_stage_cleaning_chunks),
             progressPercent = 75,
             freedCacheMb = freedBytes / (1024 * 1024),
             filesCleaned = cleanedFiles
         )
-        val downloadsDir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Hubit")
-        if (downloadsDir.exists()) {
-            downloadsDir.walkTopDown().forEach { f ->
-                if (isPartialChunkFile(f)) {
-                    val isActive = activeDownloadPaths.any { active ->
-                        f.absolutePath.startsWith(active)
-                    }
-                    val ageMs = (nowMs - f.lastModified()).coerceAtLeast(0L)
-                    if (!isActive && ageMs >= ACTIVE_PART_GRACE_MS) {
-                        val len = f.length()
-                        if (f.delete()) {
-                            freedBytes += len
-                            cleanedFiles++
+        val baseDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
+        val downloadsDir = File(baseDir, "Hubit")
+        val chunkRoots = (listOf(downloadsDir) + extraDownloadRoots).distinctBy { it.absolutePath }
+        chunkRoots.forEach { dir ->
+            if (dir.exists()) {
+                dir.walkTopDown().forEach { f ->
+                    if (isPartialChunkFile(f)) {
+                        val isActive = activeDownloadPaths.any { active ->
+                            f.absolutePath.startsWith(active)
+                        }
+                        val ageMs = (nowMs - f.lastModified()).coerceAtLeast(0L)
+                        if (!isActive && ageMs >= ACTIVE_PART_GRACE_MS) {
+                            val len = f.length()
+                            if (f.delete()) {
+                                freedBytes += len
+                                cleanedFiles++
+                            }
                         }
                     }
                 }
@@ -219,14 +239,14 @@ class SystemOptimizer(private val context: Context) {
         val totalFreedCacheMb = freedBytes / (1024 * 1024)
 
         _optimizationProgress.value = _optimizationProgress.value.copy(
-            stage = context.getString(R.string.opt_stage_reclaiming_ram),
+            stage = ctx.getString(R.string.opt_stage_reclaiming_ram),
             progressPercent = 90
         )
         val freedRamMb = releaseRam()
 
         val finalResult = OptimizationProgress(
             isRunning = false,
-            stage = context.getString(R.string.opt_stage_complete, totalFreedCacheMb, freedRamMb),
+            stage = ctx.getString(R.string.opt_stage_complete, totalFreedCacheMb, freedRamMb),
             progressPercent = 100,
             freedCacheMb = totalFreedCacheMb,
             freedRamMb = freedRamMb,

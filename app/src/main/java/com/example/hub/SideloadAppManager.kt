@@ -17,18 +17,24 @@ class SideloadAppManager(private val context: Context) {
         val apps = mutableListOf<InstalledAppInfo>()
 
         try {
-            val packages = pm.getInstalledPackages(PackageManager.GET_META_DATA)
+            val packages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getInstalledPackages(0)
+            }
             for (pkg in packages) {
                 val appInfo = pkg.applicationInfo ?: continue
                 val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
 
                 if (!includeSystem && isSystem) continue
 
-                val appName = pm.getApplicationLabel(appInfo).toString()
                 val pkgName = pkg.packageName
-
-                // Check if Leanback TV intent filter exists
                 val tvIntent = pm.getLeanbackLaunchIntentForPackage(pkgName)
+                val phoneIntent = pm.getLaunchIntentForPackage(pkgName)
+                if (tvIntent == null && phoneIntent == null) continue
+
+                val appName = pm.getApplicationLabel(appInfo).toString()
                 val isTvApp = tvIntent != null
 
                 apps.add(

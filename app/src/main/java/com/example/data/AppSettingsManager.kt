@@ -21,7 +21,8 @@ class AppSettingsManager(private val context: Context) {
     val settings = _settings.asStateFlow()
 
     private fun loadSettings(): AppSettings {
-        val defaultPath = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Hubit").absolutePath
+        val baseDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
+        val defaultPath = File(baseDir, "Hubit").absolutePath
         val defaultStorageLabel = "${context.getString(R.string.settings_storage_internal_hubit)} (/Download/Hubit)"
         return AppSettings(
             storageLocationName = prefs.getString("storage_name", defaultStorageLabel) ?: defaultStorageLabel,
@@ -43,6 +44,14 @@ class AppSettingsManager(private val context: Context) {
         )
     }
 
+    @Synchronized
+    fun updateSettings(transform: (AppSettings) -> AppSettings): AppSettings {
+        val updated = transform(_settings.value)
+        updateSettings(updated)
+        return updated
+    }
+
+    @Synchronized
     fun updateSettings(newSettings: AppSettings) {
         prefs.edit()
             .putString("storage_name", newSettings.storageLocationName)
@@ -180,7 +189,8 @@ class AppSettingsManager(private val context: Context) {
 
     fun getDownloadDirectory(): File {
         val path = _settings.value.customStoragePath
-        val dir = if (path.isNotBlank()) File(path) else File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Hubit")
+        val baseDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
+        val dir = if (path.isNotBlank()) File(path) else File(baseDir, "Hubit")
         if (!dir.exists()) dir.mkdirs()
         return dir
     }

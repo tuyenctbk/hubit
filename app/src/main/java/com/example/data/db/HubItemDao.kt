@@ -39,6 +39,15 @@ interface HubItemDao {
     @Query("DELETE FROM hub_items WHERE pathOrUrl = :pathOrUrl")
     suspend fun deleteItemsByPath(pathOrUrl: String)
 
+    @Query("DELETE FROM hub_items WHERE pathOrUrl = :pathOrUrl OR pathOrUrl LIKE :dirPrefix || '%'")
+    suspend fun deleteItemsByPathOrPrefix(pathOrUrl: String, dirPrefix: String)
+
+    @Query("SELECT * FROM hub_items WHERE pathOrUrl LIKE :dirPrefix || '%'")
+    suspend fun getItemsByPathPrefixOnce(dirPrefix: String): List<HubItemEntity>
+
+    @Query("SELECT pathOrUrl FROM hub_items WHERE status = 'DOWNLOADING' OR status = 'PAUSED'")
+    suspend fun getActiveDownloadPathsOnce(): List<String>
+
     @Query("UPDATE hub_items SET pathOrUrl = :newPath, title = :newTitle WHERE pathOrUrl = :oldPath")
     suspend fun updateItemPathAndTitle(oldPath: String, newPath: String, newTitle: String)
 
@@ -64,6 +73,9 @@ interface HubItemDao {
 
     @Query("SELECT * FROM browser_history WHERE isBookmark = 0 ORDER BY timestamp DESC LIMIT 50")
     fun getRecentHistory(): Flow<List<BrowserHistoryEntity>>
+
+    @Query("SELECT * FROM browser_history WHERE isBookmark = 0 ORDER BY timestamp DESC LIMIT 1")
+    suspend fun getLatestHistoryOnce(): BrowserHistoryEntity?
 
     @Query("SELECT * FROM browser_history WHERE isBookmark = 1 ORDER BY timestamp DESC")
     fun getBookmarks(): Flow<List<BrowserHistoryEntity>>

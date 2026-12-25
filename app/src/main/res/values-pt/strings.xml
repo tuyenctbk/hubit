@@ -267,7 +267,7 @@
     <string name="settings_schedule_hours_6">6 horas</string>
     <string name="settings_schedule_hours_12">12 horas</string>
     <string name="settings_schedule_daily">Diário (3:00)</string>
-    <string name="settings_schedule_ram_85">RAM &gt; 85%</string>
+    <string name="settings_schedule_ram_85" formatted="false">RAM &gt; 85%</string>
     <string name="settings_auto_delete_apk_title">Excluir APK após instalar</string>
     <string name="settings_auto_delete_apk_desc">Economize espaço após instalar o app</string>
     <string name="settings_auto_clean_exit_title">Limpar cache ao sair</string>

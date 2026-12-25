@@ -296,11 +296,12 @@ fun NetworkShareFormDialog(
                 onClick = {
                     val trimmedName = name.trim()
                     val trimmedHost = host.trim()
-                    if (trimmedName.isEmpty() || trimmedHost.isEmpty()) {
+                    val trimmedPort = portText.trim()
+                    val parsedPort = if (trimmedPort.isEmpty()) 21 else trimmedPort.toIntOrNull()
+                    if (trimmedName.isEmpty() || trimmedHost.isEmpty() || parsedPort == null || parsedPort !in 1..65535) {
                         showError = true
                         return@Button
                     }
-                    val parsedPort = portText.toIntOrNull()?.takeIf { it in 1..65535 } ?: 21
                     val normalizedBase = basePath.trim().ifBlank { "/" }.let {
                         if (it.startsWith("/")) it else "/$it"
                     }

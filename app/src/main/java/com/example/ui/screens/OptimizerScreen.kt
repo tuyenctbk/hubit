@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.db.HubItemEntity
 import com.example.ui.viewmodel.HubitViewModel
+import java.io.File
 
 @Composable
 fun OptimizerScreen(viewModel: HubitViewModel) {
@@ -30,19 +31,26 @@ fun OptimizerScreen(viewModel: HubitViewModel) {
     var selectedLargePaths by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showBulkDeleteConfirm by remember { mutableStateOf(false) }
 
-    val installedApkResiduals = remember(allItems) { allItems.filter { it.type == "APK" } }
+    val installedApkResiduals = remember(allItems) {
+        allItems.filter {
+            it.type == "APK" &&
+                it.status == "COMPLETED" &&
+                !isRemoteMediaPath(it.pathOrUrl) &&
+                File(it.pathOrUrl).exists()
+        }
+    }
 
     val placeholder = stringResource(R.string.optimizer_scanning_placeholder)
     val ramDisplayText = memoryInfo?.let { "${it.usedRamMb}MB / ${it.totalRamMb}MB" } ?: placeholder
     val storageDisplayText = memoryInfo?.let { "${it.usedStorageGb}GB / ${it.totalStorageGb}GB" } ?: placeholder
 
     val animatedRamPercent by animateFloatAsState(
-        targetValue = (memoryInfo?.ramUsagePercent ?: 0) / 100f,
+        targetValue = ((memoryInfo?.ramUsagePercent ?: 0) / 100f).coerceIn(0f, 1f),
         animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing),
         label = "ramUsagePercent"
     )
     val animatedStoragePercent by animateFloatAsState(
-        targetValue = (memoryInfo?.storageUsagePercent ?: 0) / 100f,
+        targetValue = ((memoryInfo?.storageUsagePercent ?: 0) / 100f).coerceIn(0f, 1f),
         animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing),
         label = "storageUsagePercent"
     )

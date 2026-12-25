@@ -3,6 +3,7 @@ package com.example.optimizer
 import android.content.Context
 import android.os.Environment
 import com.example.R
+import com.example.data.AppSettingsManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -100,47 +101,24 @@ class DiskUsageAnalyzer(private val context: Context) {
         }
     }
 
+    private fun localizedCtx(): Context = AppSettingsManager.wrapContextWithLocale(context)
+
     suspend fun analyzeDisk(
         extraRoots: List<File> = emptyList(),
         minLargeFileBytes: Long = DEFAULT_LARGE_FILE_BYTES
     ): DiskAnalysisResult = withContext(Dispatchers.IO) {
+        val ctx = localizedCtx()
         val nowMs = System.currentTimeMillis()
         val categories = mutableListOf<JunkCategory>()
 
-        // 1. Sideloaded APK files
-        val apkFiles = mutableListOf<File>()
-        val hubitDir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Hubit")
-        if (hubitDir.exists()) {
-            hubitDir.walkTopDown().forEach { file ->
-                if (file.isFile && file.extension.equals("apk", ignoreCase = true)) {
-                    apkFiles.add(file)
-                }
-            }
-        }
+        val baseDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
+        val hubitDir = File(baseDir, "Hubit")
         val publicDownload = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        if (publicDownload.exists()) {
-            publicDownload.walkTopDown().maxDepth(2).forEach { file ->
-                if (file.isFile && file.extension.equals("apk", ignoreCase = true)) {
-                    apkFiles.add(file)
-                }
-            }
-        }
-        val distinctApks = apkFiles.distinctBy { it.absolutePath }
-        val apkSizeBytes = distinctApks.sumOf { it.length() }
-        if (distinctApks.isNotEmpty() && apkSizeBytes > 0L) {
-            categories.add(
-                JunkCategory(
-                    id = "APKS",
-                    title = context.getString(R.string.disk_analyzer_junk_category_apks),
-                    description = context.getString(R.string.disk_analyzer_cat_apks_desc),
-                    fileCount = distinctApks.size,
-                    totalSizeBytes = apkSizeBytes,
-                    sampleFiles = distinctApks.take(3).map { it.name }
-                )
-            )
-        }
 
-        // 2. Application Caches & WebViews
+        // Note: APK installers are managed with explicit confirmation in OptimizerApkResidualsCard,
+        // so one-click junk analysis only counts categories actually removed by clearJunkFiles().
+
+        // 1. Application Caches & WebViews
         var cacheBytes = 0L
         var cacheFileCount = 0
         val sampleCaches = mutableListOf<String>()
@@ -162,8 +140,8 @@ class DiskUsageAnalyzer(private val context: Context) {
             categories.add(
                 JunkCategory(
                     id = "CACHE",
-                    title = context.getString(R.string.disk_analyzer_junk_category_cache),
-                    description = context.getString(R.string.disk_analyzer_cat_cache_desc),
+                    title = ctx.getString(R.string.disk_analyzer_junk_category_cache),
+                    description = ctx.getString(R.string.disk_analyzer_cat_cache_desc),
                     fileCount = cacheFileCount,
                     totalSizeBytes = cacheBytes,
                     sampleFiles = sampleCaches
@@ -171,7 +149,7 @@ class DiskUsageAnalyzer(private val context: Context) {
             )
         }
 
-        // 3. Incomplete download fragments (.tmp, .part*, .download)
+        // 2. Incomplete download fragments (.tmp, .part*, .download)
         var chunkBytes = 0L
         var chunkCount = 0
         val sampleChunks = mutableListOf<String>()
@@ -192,8 +170,8 @@ class DiskUsageAnalyzer(private val context: Context) {
             categories.add(
                 JunkCategory(
                     id = "CHUNKS",
-                    title = context.getString(R.string.disk_analyzer_junk_category_chunks),
-                    description = context.getString(R.string.disk_analyzer_cat_chunks_desc),
+                    title = ctx.getString(R.string.disk_analyzer_junk_category_chunks),
+                    description = ctx.getString(R.string.disk_analyzer_cat_chunks_desc),
                     fileCount = chunkCount,
                     totalSizeBytes = chunkBytes,
                     sampleFiles = sampleChunks
@@ -201,7 +179,7 @@ class DiskUsageAnalyzer(private val context: Context) {
             )
         }
 
-        // 4. Large files across Hubit & Downloads
+        // 3. Large files across Hubit & Downloads
         val largeRoots = (listOf(hubitDir, publicDownload) + extraRoots).distinctBy { it.absolutePath }
         val largeFiles = scanLargeFiles(largeRoots, minSizeBytes = minLargeFileBytes)
 
@@ -218,21 +196,25 @@ class DiskUsageAnalyzer(private val context: Context) {
         )
     }
 
-    suspend fun clearJunkFiles(): Long = withContext(Dispatchers.IO) {
+    suspend fun clearJunkFiles(extraRoots: List<File> = emptyList()): Long = withContext(Dispatchers.IO) {
         val nowMs = System.currentTimeMillis()
         var freedBytes = 0L
 
         context.cacheDir?.let { freedBytes += deleteStaleCacheContent(it, nowMs) }
         context.externalCacheDir?.let { freedBytes += deleteStaleCacheContent(it, nowMs) }
 
-        val hubitDir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Hubit")
-        if (hubitDir.exists()) {
-            hubitDir.walkTopDown().forEach { file ->
-                val ageMs = (nowMs - file.lastModified()).coerceAtLeast(0L)
-                if (SystemOptimizer.isPartialChunkFile(file) && ageMs >= 5 * 60 * 1000L) {
-                    val len = file.length()
-                    if (file.delete()) {
-                        freedBytes += len
+        val baseDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
+        val hubitDir = File(baseDir, "Hubit")
+        val cleanRoots = (listOf(hubitDir) + extraRoots).distinctBy { it.absolutePath }
+        cleanRoots.forEach { dir ->
+            if (dir.exists()) {
+                dir.walkTopDown().forEach { file ->
+                    val ageMs = (nowMs - file.lastModified()).coerceAtLeast(0L)
+                    if (SystemOptimizer.isPartialChunkFile(file) && ageMs >= 5 * 60 * 1000L) {
+                        val len = file.length()
+                        if (file.delete()) {
+                            freedBytes += len
+                        }
                     }
                 }
             }

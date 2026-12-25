@@ -133,25 +133,24 @@ fun TvFileGridItem(
         border = BorderStroke(1.dp, DarkBorder)
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            if (!item.isDirectory) {
-                Box(modifier = Modifier.align(Alignment.TopEnd)) {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(
-                            Icons.Default.MoreVert,
-                            contentDescription = stringResource(R.string.file_more_actions_cd),
-                            tint = TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    FileActionsDropdown(
-                        expanded = menuExpanded,
-                        onDismiss = { menuExpanded = false },
-                        onAddToHub = onAddToHub,
-                        onRename = onRename,
-                        onShare = onShare,
-                        onDelete = onDelete
+            Box(modifier = Modifier.align(Alignment.TopEnd)) {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(
+                        Icons.Default.MoreVert,
+                        contentDescription = stringResource(R.string.file_more_actions_cd),
+                        tint = TextSecondary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
+                FileActionsDropdown(
+                    expanded = menuExpanded,
+                    isDirectory = item.isDirectory,
+                    onDismiss = { menuExpanded = false },
+                    onAddToHub = onAddToHub,
+                    onRename = onRename,
+                    onShare = onShare,
+                    onDelete = onDelete
+                )
             }
 
             Column(
@@ -266,24 +265,25 @@ fun TvFileListItem(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(
-                            Icons.Default.MoreVert,
-                            contentDescription = stringResource(R.string.file_more_actions_cd),
-                            tint = TextSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    FileActionsDropdown(
-                        expanded = menuExpanded,
-                        onDismiss = { menuExpanded = false },
-                        onAddToHub = onAddToHub,
-                        onRename = onRename,
-                        onShare = onShare,
-                        onDelete = onDelete
+            }
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(
+                        Icons.Default.MoreVert,
+                        contentDescription = stringResource(R.string.file_more_actions_cd),
+                        tint = TextSecondary,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
+                FileActionsDropdown(
+                    expanded = menuExpanded,
+                    isDirectory = item.isDirectory,
+                    onDismiss = { menuExpanded = false },
+                    onAddToHub = onAddToHub,
+                    onRename = onRename,
+                    onShare = onShare,
+                    onDelete = onDelete
+                )
             }
         }
     }
@@ -292,6 +292,7 @@ fun TvFileListItem(
 @Composable
 private fun FileActionsDropdown(
     expanded: Boolean,
+    isDirectory: Boolean = false,
     onDismiss: () -> Unit,
     onAddToHub: () -> Unit,
     onRename: () -> Unit,
@@ -299,21 +300,25 @@ private fun FileActionsDropdown(
     onDelete: () -> Unit
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss, containerColor = DarkSurface) {
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.file_action_add_to_hub), color = TextPrimary) },
-            leadingIcon = { Icon(Icons.Default.LibraryAdd, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(18.dp)) },
-            onClick = { onDismiss(); onAddToHub() }
-        )
+        if (!isDirectory) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.file_action_add_to_hub), color = TextPrimary) },
+                leadingIcon = { Icon(Icons.Default.LibraryAdd, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(18.dp)) },
+                onClick = { onDismiss(); onAddToHub() }
+            )
+        }
         DropdownMenuItem(
             text = { Text(stringResource(R.string.file_action_rename), color = TextPrimary) },
             leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, tint = IndigoSecondary, modifier = Modifier.size(18.dp)) },
             onClick = { onDismiss(); onRename() }
         )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.file_action_share), color = TextPrimary) },
-            leadingIcon = { Icon(Icons.Default.Share, contentDescription = null, tint = EmeraldTertiary, modifier = Modifier.size(18.dp)) },
-            onClick = { onDismiss(); onShare() }
-        )
+        if (!isDirectory) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.file_action_share), color = TextPrimary) },
+                leadingIcon = { Icon(Icons.Default.Share, contentDescription = null, tint = EmeraldTertiary, modifier = Modifier.size(18.dp)) },
+                onClick = { onDismiss(); onShare() }
+            )
+        }
         DropdownMenuItem(
             text = { Text(stringResource(R.string.action_delete), color = Color(0xFFEF4444)) },
             leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp)) },
@@ -327,7 +332,7 @@ private fun getFileIcon(item: FileItem): ImageVector {
         item.isDirectory -> Icons.Default.Folder
         item.extension == "apk" -> Icons.Default.Android
         listOf("mp4", "mkv", "avi", "mov", "webm", "ts").contains(item.extension) -> Icons.Default.Movie
-        listOf("mp3", "m4a", "flac", "wav", "aac").contains(item.extension) -> Icons.Default.Audiotrack
+        listOf("mp3", "m4a", "flac", "wav", "aac", "ogg").contains(item.extension) -> Icons.Default.Audiotrack
         listOf("jpg", "jpeg", "png", "webp", "gif").contains(item.extension) -> Icons.Default.Image
         listOf("zip", "rar", "7z", "tar", "gz").contains(item.extension) -> Icons.Default.FolderZip
         listOf("txt", "log", "json", "pdf", "xml").contains(item.extension) -> Icons.Default.Description
@@ -340,7 +345,7 @@ private fun getIconColor(item: FileItem): Color {
         item.isDirectory -> CyanPrimary
         item.extension == "apk" -> EmeraldTertiary
         listOf("mp4", "mkv", "avi", "mov", "webm", "ts").contains(item.extension) -> AccentOrange
-        listOf("mp3", "m4a", "flac", "wav", "aac").contains(item.extension) -> IndigoSecondary
+        listOf("mp3", "m4a", "flac", "wav", "aac", "ogg").contains(item.extension) -> IndigoSecondary
         listOf("jpg", "jpeg", "png", "webp", "gif").contains(item.extension) -> Color(0xFFE879F9)
         else -> Color.LightGray
     }

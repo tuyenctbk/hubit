@@ -8,7 +8,9 @@ import org.json.JSONObject
 data class IptvBackupItem(
     val title: String,
     val url: String,
-    val isFavorite: Boolean = false
+    val isFavorite: Boolean = false,
+    val group: String = "",
+    val logo: String = ""
 )
 
 data class BookmarkBackupItem(
@@ -79,6 +81,8 @@ object BackupManager {
                     .put("title", ch.title)
                     .put("url", ch.url)
                     .put("isFavorite", ch.isFavorite)
+                    .put("group", ch.group)
+                    .put("logo", ch.logo)
             )
         }
         root.put("iptvChannels", iptvArray)
@@ -169,7 +173,9 @@ object BackupManager {
                     IptvBackupItem(
                         title = title,
                         url = url,
-                        isFavorite = obj.optBoolean("isFavorite", false)
+                        isFavorite = obj.optBoolean("isFavorite", false),
+                        group = obj.optString("group", "").replace("|", "/").trim(),
+                        logo = obj.optString("logo", "").trim()
                     )
                 )
             }

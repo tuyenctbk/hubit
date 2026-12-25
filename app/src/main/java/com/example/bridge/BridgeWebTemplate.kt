@@ -416,7 +416,9 @@ object BridgeWebTemplate {
                 el.setAttribute('placeholder', t(el.getAttribute('data-i18n-placeholder')));
             });
             renderFiles();
-            loadClipboard();
+            if (!PIN_REQUIRED || pairingPin) {
+                loadClipboard();
+            }
         }
 
         function vibratePhone() {
@@ -701,7 +703,9 @@ object BridgeWebTemplate {
                         btn.textContent = t('copyBtn');
                         btn.onclick = () => {
                             if (navigator.clipboard && navigator.clipboard.writeText) {
-                                navigator.clipboard.writeText(c.content).then(() => showToast(t('clipCopied'))).catch(() => {});
+                                navigator.clipboard.writeText(c.content).then(() => showToast(t('clipCopied'))).catch(() => fallbackCopyText(c.content));
+                            } else {
+                                fallbackCopyText(c.content);
                             }
                         };
                         actions.appendChild(btn);
@@ -867,9 +871,24 @@ object BridgeWebTemplate {
             if (e.key === 'Enter') submitPin();
         });
 
+        function fallbackCopyText(text) {
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.left = '-9999px';
+                document.body.appendChild(ta);
+                ta.select();
+                const ok = document.execCommand('copy');
+                document.body.removeChild(ta);
+                if (ok) showToast(t('clipCopied'));
+            } catch (e) {}
+        }
+
         setLang(lang);
-        loadFiles();
-        if (PIN_REQUIRED && !pairingPin) {
+        if (!PIN_REQUIRED || pairingPin) {
+            loadFiles();
+        } else {
             showPinOverlay(false);
         }
     </script>

@@ -267,7 +267,7 @@
     <string name="settings_schedule_hours_6">6 ชั่วโมง</string>
     <string name="settings_schedule_hours_12">12 ชั่วโมง</string>
     <string name="settings_schedule_daily">ทุกวัน (03:00 น.)</string>
-    <string name="settings_schedule_ram_85">RAM &gt; 85%</string>
+    <string name="settings_schedule_ram_85" formatted="false">RAM &gt; 85%</string>
     <string name="settings_auto_delete_apk_title">ลบ APK หลังติดตั้ง</string>
     <string name="settings_auto_delete_apk_desc">ประหยัดพื้นที่เมื่อติดตั้งแอปเสร็จ</string>
     <string name="settings_auto_clean_exit_title">ล้างแคชชั่วคราวเมื่อออก</string>

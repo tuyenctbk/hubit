@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -49,8 +50,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.R
@@ -80,15 +83,24 @@ fun AudioMiniPlayerBar(
     val queueSizeState by rememberUpdatedState(queue.size)
     val onNextState by rememberUpdatedState(onNext)
 
-    var isPlaying by remember { mutableStateOf(true) }
+    var isPlaying by remember { mutableStateOf(false) }
     var positionMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
 
     val exoPlayer = remember {
-        ExoPlayer.Builder(context).build()
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+        ExoPlayer.Builder(context)
+            .setAudioAttributes(audioAttributes, true)
+            .build()
     }
 
-    LaunchedEffect(currentTrack.pathOrUrl) {
+    LaunchedEffect(currentIndex, currentTrack.id, currentTrack.pathOrUrl) {
+        positionMs = 0L
+        durationMs = 0L
+        isPlaying = false
         val raw = currentTrack.pathOrUrl
         val uri = if (raw.startsWith("http://", ignoreCase = true) ||
             raw.startsWith("https://", ignoreCase = true) ||
@@ -111,9 +123,19 @@ fun AudioMiniPlayerBar(
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED && currentIndexState + 1 < queueSizeState) {
-                    onNextState()
+                if (playbackState == Player.STATE_ENDED) {
+                    if (currentIndexState + 1 < queueSizeState) {
+                        onNextState()
+                    } else {
+                        isPlaying = false
+                    }
                 }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                isPlaying = false
+                val msg = error.localizedMessage ?: context.getString(R.string.player_error_default)
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             }
         }
         exoPlayer.addListener(listener)
@@ -205,12 +227,23 @@ fun AudioMiniPlayerBar(
 
                     IconButton(
                         onClick = {
-                            if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play()
+                            when {
+                                exoPlayer.isPlaying -> exoPlayer.pause()
+                                exoPlayer.playbackState == Player.STATE_ENDED -> {
+                                    exoPlayer.seekTo(0L)
+                                    exoPlayer.play()
+                                }
+                                exoPlayer.playbackState == Player.STATE_IDLE -> {
+                                    exoPlayer.prepare()
+                                    exoPlayer.play()
+                                }
+                                else -> exoPlayer.play()
+                            }
                         },
                         modifier = Modifier
                             .testTag("audio_mini_play_pause_btn")
+                            .dpadFocusable(shape = CircleShape, focusedBorderColor = Color.White)
                             .background(CyanPrimary, CircleShape)
-                            .dpadFocusable(shape = CircleShape)
                     ) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,

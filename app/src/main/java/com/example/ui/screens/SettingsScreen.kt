@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.ui.viewmodel.HubitViewModel
 
 @Composable
@@ -75,9 +78,22 @@ fun SettingsScreen(viewModel: HubitViewModel) {
         }
 
         item {
+            val streamUnavailable = stringResource(R.string.error_stream_unavailable)
             SettingsBackupSection(
-                onExport = { exportBackupLauncher.launch("hubit-backup.json") },
-                onImport = { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
+                onExport = {
+                    try {
+                        exportBackupLauncher.launch("hubit-backup.json")
+                    } catch (_: ActivityNotFoundException) {
+                        viewModel.showToast(streamUnavailable)
+                    }
+                },
+                onImport = {
+                    try {
+                        importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    } catch (_: ActivityNotFoundException) {
+                        viewModel.showToast(streamUnavailable)
+                    }
+                }
             )
         }
 

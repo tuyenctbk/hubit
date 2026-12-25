@@ -267,7 +267,7 @@
     <string name="settings_schedule_hours_6">6 часов</string>
     <string name="settings_schedule_hours_12">12 часов</string>
     <string name="settings_schedule_daily">Ежедневно (3:00)</string>
-    <string name="settings_schedule_ram_85">RAM &gt; 85%</string>
+    <string name="settings_schedule_ram_85" formatted="false">RAM &gt; 85%</string>
     <string name="settings_auto_delete_apk_title">Удалять APK после установки</string>
     <string name="settings_auto_delete_apk_desc">Освобождать место после установки</string>
     <string name="settings_auto_clean_exit_title">Очистка при выходе</string>

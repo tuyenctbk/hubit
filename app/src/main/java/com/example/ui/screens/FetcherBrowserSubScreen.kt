@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.view.ViewGroup
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -131,14 +132,6 @@ fun BrowserSubScreen(viewModel: HubitViewModel) {
         webViewInstance?.goBack()
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            webViewInstance?.stopLoading()
-            webViewInstance?.destroy()
-            webViewInstance = null
-        }
-    }
-
     LaunchedEffect(pendingUrl) {
         if (!pendingUrl.isNullOrBlank()) {
             val handedOff = viewModel.consumePendingBrowserUrl()
@@ -161,9 +154,13 @@ fun BrowserSubScreen(viewModel: HubitViewModel) {
         }
         val valid = raw.isNotEmpty() && (normalized.contains(".") || normalized.contains("localhost", ignoreCase = true))
         if (valid) {
+            val sameUrl = normalized == lastLoadedUrl && webViewInstance != null
             webUrl = normalized
             currentUrl = normalized
             pageError = null
+            if (sameUrl) {
+                webViewInstance?.loadUrl(normalized)
+            }
         } else {
             viewModel.showToast(context.getString(R.string.fetcher_invalid_url_toast))
         }
@@ -399,9 +396,19 @@ fun BrowserSubScreen(viewModel: HubitViewModel) {
                                 if (!title.isNullOrBlank()) pageTitle = title
                             }
                         }
+                        setDownloadListener { url, _, _, _, _ ->
+                            if (!url.isNullOrBlank()) {
+                                viewModel.downloadUrl(url)
+                            }
+                        }
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                                 pageError = null
+                                if (!url.isNullOrBlank() && url != lastLoadedUrl) {
+                                    detectedLinks = emptyList()
+                                    blockedAdsCount = 0
+                                    snifferBannerDismissed = false
+                                }
                                 super.onPageStarted(view, url, favicon)
                             }
 
@@ -452,6 +459,7 @@ fun BrowserSubScreen(viewModel: HubitViewModel) {
                                 return super.shouldInterceptRequest(view, request)
                             }
                         }
+                        lastLoadedUrl = currentUrl
                         loadUrl(currentUrl)
                         webViewInstance = this
                     }
@@ -460,6 +468,17 @@ fun BrowserSubScreen(viewModel: HubitViewModel) {
                     if (currentUrl.isNotBlank() && currentUrl != lastLoadedUrl) {
                         lastLoadedUrl = currentUrl
                         wv.loadUrl(currentUrl)
+                    }
+                },
+                onRelease = { wv ->
+                    wv.stopLoading()
+                    wv.setDownloadListener(null)
+                    wv.webChromeClient = null
+                    wv.webViewClient = WebViewClient()
+                    (wv.parent as? ViewGroup)?.removeView(wv)
+                    wv.destroy()
+                    if (webViewInstance === wv) {
+                        webViewInstance = null
                     }
                 },
                 modifier = Modifier.fillMaxSize()

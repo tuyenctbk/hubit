@@ -129,6 +129,7 @@ fun BrowserHeaderCard(
                             }
                             IconButton(
                                 onClick = onToggleBookmark,
+                                enabled = activeUrl.isNotBlank(),
                                 modifier = Modifier.testTag("browser_bookmark_button")
                             ) {
                                 Icon(
@@ -205,6 +206,7 @@ fun BrowserHeaderCard(
                         Spacer(modifier = Modifier.width(6.dp))
                         IconButton(
                             onClick = onToggleBookmark,
+                            enabled = activeUrl.isNotBlank(),
                             modifier = Modifier.testTag("browser_bookmark_button")
                         ) {
                             Icon(

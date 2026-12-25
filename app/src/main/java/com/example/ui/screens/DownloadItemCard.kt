@@ -82,6 +82,7 @@ fun MultiThreadDownloadItemCard(
                         "COMPLETED" -> onAction()
                         "DOWNLOADING" -> onPause()
                         "PAUSED" -> onResume()
+                        "FAILED" -> onRetry()
                     }
                 }
             ),
@@ -240,10 +241,18 @@ fun MultiThreadDownloadItemCard(
 
             if (download.status == "DOWNLOADING" || download.status == "PAUSED") {
                 val isIndeterminate = download.progress < 0
-                val parsedThreads = Regex("•\\s*(\\d+)\\b").find(download.downloadSpeed)
-                    ?.groupValues?.getOrNull(1)?.toIntOrNull()
-                    ?: Regex("(\\d+)\\s+threads", RegexOption.IGNORE_CASE).find(download.downloadSpeed)
-                        ?.groupValues?.getOrNull(1)?.toIntOrNull()
+                val normalizeDigits: (String) -> String = { raw ->
+                    buildString(raw.length) {
+                        raw.forEach { ch ->
+                            val digit = Character.digit(ch, 10)
+                            if (digit in 0..9) append(('0' + digit)) else append(ch)
+                        }
+                    }
+                }
+                val parsedThreads = Regex("•\\s*(\\p{Nd}+)\\b").find(download.downloadSpeed)
+                    ?.groupValues?.getOrNull(1)?.let(normalizeDigits)?.toIntOrNull()
+                    ?: Regex("(\\p{Nd}+)\\s+threads", RegexOption.IGNORE_CASE).find(download.downloadSpeed)
+                        ?.groupValues?.getOrNull(1)?.let(normalizeDigits)?.toIntOrNull()
                 val threadBadgeText = when {
                     parsedThreads == 1 || download.downloadSpeed.contains("1 thread", ignoreCase = true) ->
                         stringResource(R.string.fetcher_thread_single)

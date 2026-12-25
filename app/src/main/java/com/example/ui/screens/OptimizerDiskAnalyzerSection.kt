@@ -32,6 +32,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
@@ -92,13 +93,24 @@ fun OptimizerDiskAnalyzerCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = onScan,
+                    enabled = !diskAnalysis.isScanning,
                     colors = ButtonDefaults.buttonColors(containerColor = CyanPrimary),
                     modifier = Modifier
                         .testTag("optimizer_disk_scan_btn")
                         .dpadFocusable(shape = RoundedCornerShape(10.dp)),
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text(stringResource(R.string.disk_analyzer_scan_btn), color = Color.Black, fontWeight = FontWeight.Bold)
+                    if (diskAnalysis.isScanning) {
+                        CircularProgressIndicator(
+                            color = Color.Black,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.disk_analyzer_scanning), color = Color.Black, fontWeight = FontWeight.Bold)
+                    } else {
+                        Text(stringResource(R.string.disk_analyzer_scan_btn), color = Color.Black, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
@@ -281,13 +293,13 @@ private fun LargeFileSelectionRow(
             .padding(vertical = 4.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(Color.Black.copy(alpha = 0.25f))
-            .clickable(onClick = onToggle)
+            .dpadFocusable(shape = RoundedCornerShape(10.dp), onClick = onToggle)
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Checkbox(
             checked = checked,
-            onCheckedChange = { onToggle() },
+            onCheckedChange = null,
             modifier = Modifier.testTag("large_file_checkbox_$index"),
             colors = CheckboxDefaults.colors(
                 checkedColor = CyanPrimary,

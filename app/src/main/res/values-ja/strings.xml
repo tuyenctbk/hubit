@@ -267,7 +267,7 @@
     <string name="settings_schedule_hours_6">6時間</string>
     <string name="settings_schedule_hours_12">12時間</string>
     <string name="settings_schedule_daily">毎日 (3:00)</string>
-    <string name="settings_schedule_ram_85">RAM &gt; 85%</string>
+    <string name="settings_schedule_ram_85" formatted="false">RAM &gt; 85%</string>
     <string name="settings_auto_delete_apk_title">インストール後にAPK削除</string>
     <string name="settings_auto_delete_apk_desc">インストール完了後に自動で容量を解放</string>
     <string name="settings_auto_clean_exit_title">終了時にキャッシュ削除</string>

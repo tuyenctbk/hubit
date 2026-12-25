@@ -33,7 +33,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,10 +79,21 @@ fun SplashScreen(
     val scale = remember { Animatable(1f) }
     val alpha = remember { Animatable(1f) }
     var currentStep by remember { mutableIntStateOf(0) }
+    var finished by remember { mutableStateOf(false) }
+    var animationDone by remember { mutableStateOf(false) }
+    val currentOnFinished by rememberUpdatedState(onSplashFinished)
+    val currentHoldSplash by rememberUpdatedState(holdSplash)
     val focusRequester = remember { FocusRequester() }
 
+    val finishOnce: () -> Unit = {
+        if (!finished) {
+            finished = true
+            currentOnFinished()
+        }
+    }
+
     BackHandler {
-        onSplashFinished()
+        finishOnce()
     }
 
     val infiniteTransition = rememberInfiniteTransition(label = "splashInfinite")
@@ -113,9 +126,16 @@ fun SplashScreen(
         delay(500)
         currentStep = 3
         delay(400)
+        animationDone = true
 
-        if (!holdSplash) {
-            onSplashFinished()
+        if (!currentHoldSplash) {
+            finishOnce()
+        }
+    }
+
+    LaunchedEffect(holdSplash, animationDone) {
+        if (animationDone && !holdSplash) {
+            finishOnce()
         }
     }
 
@@ -139,7 +159,7 @@ fun SplashScreen(
                 if (event.type == KeyEventType.KeyUp) {
                     when (event.key) {
                         Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar, Key.Back, Key.Escape -> {
-                            onSplashFinished()
+                            finishOnce()
                             true
                         }
                         else -> false
@@ -149,7 +169,7 @@ fun SplashScreen(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onSplashFinished
+                onClick = finishOnce
             ),
         contentAlignment = Alignment.Center
     ) {
@@ -285,7 +305,7 @@ fun SplashScreen(
 
             // Status Indicator Capsule
             val statusMessage = when (currentStep) {
-                1 -> stringResource(R.string.splash_status_network)
+                0, 1 -> stringResource(R.string.splash_status_network)
                 2 -> stringResource(R.string.splash_status_optimizing)
                 else -> stringResource(R.string.splash_status_ready)
             }
