@@ -67,9 +67,84 @@ class SideloadAppManager(private val context: Context) {
         return false
     }
 
-    fun installApk(apkFile: File): Boolean {
-        try {
-            if (!apkFile.exists()) return false
+    sealed class InstallResult {
+        data class Started(val packageName: String?) : InstallResult()
+        data object PermissionRequired : InstallResult()
+        data object FileMissing : InstallResult()
+        data object Failed : InstallResult()
+    }
+
+    fun canInstallUnknownApps(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    fun openInstallPermissionSettings(): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val intent = Intent(
+                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}")
+                ).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                context.startActivity(intent)
+                true
+            } else {
+                false
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            false
+        }
+    }
+
+    fun getApkPackageName(apkFile: File): String? {
+        return try {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageArchiveInfo(
+                    apkFile.absolutePath,
+                    PackageManager.PackageInfoFlags.of(0)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
+            }
+            info?.packageName
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun isPackageInstalled(packageName: String): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(
+                    packageName,
+                    PackageManager.PackageInfoFlags.of(0)
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(packageName, 0)
+            }
+            true
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun installApk(apkFile: File): InstallResult {
+        if (!apkFile.exists()) return InstallResult.FileMissing
+        if (!canInstallUnknownApps()) {
+            return InstallResult.PermissionRequired
+        }
+        return try {
+            val pkgName = getApkPackageName(apkFile)
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(
                     getUriForFile(apkFile),
@@ -78,11 +153,11 @@ class SideloadAppManager(private val context: Context) {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
             }
             context.startActivity(intent)
-            return true
+            InstallResult.Started(pkgName)
         } catch (e: Exception) {
             e.printStackTrace()
+            InstallResult.Failed
         }
-        return false
     }
 
     private fun getUriForFile(file: File): Uri {

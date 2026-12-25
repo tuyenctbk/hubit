@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.Environment
 import android.os.StatFs
+import com.example.R
 import com.example.data.model.SystemMemoryInfo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,6 +25,30 @@ class SystemOptimizer(private val context: Context) {
 
     private val _optimizationProgress = MutableStateFlow(OptimizationProgress())
     val optimizationProgress = _optimizationProgress.asStateFlow()
+
+    companion object {
+        private const val ACTIVE_STREAM_GRACE_MS = 30 * 60 * 1000L
+        private const val ACTIVE_CACHE_GRACE_MS = 10 * 60 * 1000L
+        private const val ACTIVE_PART_GRACE_MS = 5 * 60 * 1000L
+
+        internal fun isPartialChunkFile(file: File): Boolean {
+            if (!file.isFile) return false
+            val name = file.name.lowercase()
+            return name.endsWith(".tmp") ||
+                name.endsWith(".download") ||
+                name.endsWith(".part") ||
+                name.contains(".part")
+        }
+
+        internal fun isProtectedCacheFile(file: File, nowMs: Long): Boolean {
+            if (!file.isFile) return false
+            val ageMs = (nowMs - file.lastModified()).coerceAtLeast(0L)
+            if (file.name.startsWith("stream_") && ageMs < ACTIVE_STREAM_GRACE_MS) {
+                return true
+            }
+            return ageMs < ACTIVE_CACHE_GRACE_MS
+        }
+    }
 
     fun getMemoryInfo(): SystemMemoryInfo {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
@@ -79,119 +104,131 @@ class SystemOptimizer(private val context: Context) {
 
     fun releaseRam(): Long {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        val memBefore = ActivityManager.MemoryInfo()
-        am.getMemoryInfo(memBefore)
+        val before = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
         System.gc()
-        val memAfter = ActivityManager.MemoryInfo()
-        am.getMemoryInfo(memAfter)
-        val freedBytes = memAfter.availMem - memBefore.availMem
-        return (freedBytes / (1024 * 1024)).coerceAtLeast(0L)
+        val after = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        return ((after.availMem - before.availMem) / (1024 * 1024)).coerceAtLeast(0L)
     }
 
     fun cleanDeepCache(): Long {
+        val nowMs = System.currentTimeMillis()
         var freedBytes = 0L
         context.cacheDir?.let {
-            freedBytes += getFolderSize(it)
-            deleteDirContent(it)
+            val result = deleteStaleCacheContent(it, nowMs)
+            freedBytes += result.first
         }
         context.externalCacheDir?.let {
-            freedBytes += getFolderSize(it)
-            deleteDirContent(it)
+            val result = deleteStaleCacheContent(it, nowMs)
+            freedBytes += result.first
         }
         return freedBytes / (1024 * 1024)
     }
 
-    private fun deleteDirContent(dir: File): Int {
+    private fun deleteStaleCacheContent(dir: File, nowMs: Long): Pair<Long, Int> {
+        var freedBytes = 0L
         var count = 0
         if (dir.isDirectory) {
             dir.listFiles()?.forEach { child ->
-                if (child.isDirectory) count += deleteDirContent(child)
-                if (child.delete()) count++
+                if (child.isDirectory) {
+                    val sub = deleteStaleCacheContent(child, nowMs)
+                    freedBytes += sub.first
+                    count += sub.second
+                    if (child.listFiles().isNullOrEmpty() && child.delete()) {
+                        count++
+                    }
+                } else if (!isProtectedCacheFile(child, nowMs)) {
+                    val len = child.length()
+                    if (child.delete()) {
+                        freedBytes += len
+                        count++
+                    }
+                }
             }
         }
-        return count
+        return freedBytes to count
     }
 
     /**
-     * Executes background optimization service cleaning app cache, temporary download chunks,
-     * APK residues, and reclaiming memory with live progress updates.
+     * Executes background optimization cleaning stale app cache and orphaned partial download chunks
+     * while protecting active stream/download buffers and reporting localized progress updates.
      */
-    suspend fun runBackgroundOptimization(): OptimizationProgress {
+    suspend fun runBackgroundOptimization(activeDownloadPaths: Set<String> = emptySet()): OptimizationProgress {
         if (_optimizationProgress.value.isRunning) {
             return _optimizationProgress.value
         }
 
+        val nowMs = System.currentTimeMillis()
+
         _optimizationProgress.value = OptimizationProgress(
             isRunning = true,
-            stage = "Đang bắt đầu quét các phân vùng bộ nhớ TV...",
+            stage = context.getString(R.string.opt_stage_scanning),
             progressPercent = 10,
             freedCacheMb = 0,
             freedRamMb = 0,
             filesCleaned = 0
         )
-        delay(400)
+        delay(120)
 
-        // Stage 1: Analyze & scan cache
         _optimizationProgress.value = _optimizationProgress.value.copy(
-            stage = "Đang phân tích các file tạm và bộ nhớ đệm cache...",
+            stage = context.getString(R.string.opt_stage_analyzing),
             progressPercent = 30
         )
-        delay(500)
+        delay(120)
 
-        // Stage 2: Clean internal and external cache
+        _optimizationProgress.value = _optimizationProgress.value.copy(
+            stage = context.getString(R.string.opt_stage_cleaning_cache),
+            progressPercent = 55
+        )
         var cleanedFiles = 0
         var freedBytes = 0L
         context.cacheDir?.let {
-            freedBytes += getFolderSize(it)
-            cleanedFiles += deleteDirContent(it)
+            val res = deleteStaleCacheContent(it, nowMs)
+            freedBytes += res.first
+            cleanedFiles += res.second
         }
         context.externalCacheDir?.let {
-            freedBytes += getFolderSize(it)
-            cleanedFiles += deleteDirContent(it)
+            val res = deleteStaleCacheContent(it, nowMs)
+            freedBytes += res.first
+            cleanedFiles += res.second
         }
-        val actualCacheMb = freedBytes / (1024 * 1024)
 
         _optimizationProgress.value = _optimizationProgress.value.copy(
-            stage = "Đang dọn dẹp file tạm WebView & cache ứng dụng...",
-            progressPercent = 60,
-            freedCacheMb = actualCacheMb,
+            stage = context.getString(R.string.opt_stage_cleaning_chunks),
+            progressPercent = 75,
+            freedCacheMb = freedBytes / (1024 * 1024),
             filesCleaned = cleanedFiles
         )
-        delay(600)
-
-        // Stage 3: Clean download remnants/temp chunks
         val downloadsDir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Hubit")
         if (downloadsDir.exists()) {
-            downloadsDir.listFiles()?.forEach { f ->
-                if (f.name.endsWith(".tmp") || f.name.endsWith(".part") || f.name.endsWith(".download")) {
-                    if (f.delete()) {
-                        cleanedFiles++
+            downloadsDir.walkTopDown().forEach { f ->
+                if (isPartialChunkFile(f)) {
+                    val isActive = activeDownloadPaths.any { active ->
+                        f.absolutePath.startsWith(active)
+                    }
+                    val ageMs = (nowMs - f.lastModified()).coerceAtLeast(0L)
+                    if (!isActive && ageMs >= ACTIVE_PART_GRACE_MS) {
+                        val len = f.length()
+                        if (f.delete()) {
+                            freedBytes += len
+                            cleanedFiles++
+                        }
                     }
                 }
             }
         }
+        val totalFreedCacheMb = freedBytes / (1024 * 1024)
 
         _optimizationProgress.value = _optimizationProgress.value.copy(
-            stage = "Đang thu hồi phân mảnh RAM & làm sạch tiến trình chạy ngầm...",
-            progressPercent = 85
+            stage = context.getString(R.string.opt_stage_reclaiming_ram),
+            progressPercent = 90
         )
-        delay(500)
-
-        // Stage 4: Reclaim RAM
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        val memBefore = ActivityManager.MemoryInfo()
-        am.getMemoryInfo(memBefore)
-        System.gc()
-        val memAfter = ActivityManager.MemoryInfo()
-        am.getMemoryInfo(memAfter)
-        val freedRamBytes = memAfter.availMem - memBefore.availMem
-        val freedRamMb = (freedRamBytes / (1024 * 1024)).coerceAtLeast(0L)
+        val freedRamMb = releaseRam()
 
         val finalResult = OptimizationProgress(
             isRunning = false,
-            stage = "Hoàn tất tối ưu! Đã giải phóng $actualCacheMb MB Cache & $freedRamMb MB RAM.",
+            stage = context.getString(R.string.opt_stage_complete, totalFreedCacheMb, freedRamMb),
             progressPercent = 100,
-            freedCacheMb = actualCacheMb,
+            freedCacheMb = totalFreedCacheMb,
             freedRamMb = freedRamMb,
             filesCleaned = cleanedFiles,
             isCompleted = true

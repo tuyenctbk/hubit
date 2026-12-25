@@ -2,1115 +2,811 @@
 # -*- coding: utf-8 -*-
 
 import csv
+import re
 import sys
 
-# Google Play Store Listing Requirements:
-# 1. App Title (appName): Max 30 characters. Compliant with Play policies (no emojis, no ALL CAPS, no promo buzzwords).
-# 2. Short Description: Max 80 characters.
-# 3. Full Description: Max 4000 characters.
+# Google Play Store Listing Requirements & ASO Rules:
+# 1. App Title (appName): Max 30 characters. Brand + short value message.
+#    No emojis, no ALL CAPS, no promo buzzwords ("Free", "Best", "#1", "Top", etc.).
+# 2. Short Description: Max 80 characters. High-impact value hook for ASO.
+# 3. Full Description: Max 4000 characters. Structured, natural keywords, zero spam.
+# 4. Matches all 21 languages supported in the app (en-US + 20 localized languages).
+
+BANNED_TITLE_WORDS = re.compile(
+    r"\b(free|best|#1|top|gratis|promoci[oó]n|mi[eễ]n ph[ií]|t[oố]t nh[aấ]t|gratuit|kostenlos|migliore|лучш|бесплатн|無料|무료|免费|مجاني|मुफ़्त|ฟรี|ücretsiz|darmowy|bezpłatny)\b",
+    re.IGNORECASE,
+)
+EMOJI_RE = re.compile(r"[\U00010000-\U0010ffff]")
 
 STORE_DATA = [
     {
         "code": "en-US",
         "name": "English (United States)",
-        "title": "Hubit: TV Files & Web Bridge",  # 28 chars
-        "short_desc": "Transfer files, download links, manage apps and optimize your Android TV.",  # 74 chars
-        "full_desc": """Hubit! is an all-in-one file transfer, download manager, media organizer, and system optimizer tailored specifically for Android TV and Google TV devices.
+        "title": "Hubit: Fast TV Files & Bridge",  # 29 chars
+        "short_desc": "Send files to TV over Wi-Fi, grab web links, play IPTV and clean storage.",  # 75 chars
+        "full_desc": """Hubit! is an all-in-one Wi-Fi file transfer tool, multi-thread downloader, media hub, IPTV player, and storage cleaner built for Android TV, Google TV, phones, and tablets.
 
-Transfer files, APKs, videos, and clipboard links seamlessly from any mobile phone or computer directly to your television across your local Wi-Fi network without requiring cables, cloud accounts, or USB drives.
+Send APKs, videos, music, documents, and clipboard text between your phone, PC, and TV over local Wi-Fi—no cables, USB sticks, or cloud accounts needed.
 
 KEY FEATURES:
 
-1. THE BRIDGE – SEAMLESS LOCAL FILE & CLIPBOARD TRANSFER
-• Built-in Web Server: Open the displayed IP or scan the QR code from any smartphone, tablet, or PC to instantly upload files to your TV.
-• Real-time Universal Clipboard: Send long text, passwords, and URLs from your phone to your TV effortlessly.
-• 100% Private & Local: All transfers remain inside your home Wi-Fi network with zero cloud storage involved.
+1. THE BRIDGE – WI-FI DASHBOARD & WEB REMOTE
+• Instant Browser Access: Open the on-screen IP or scan the QR code from any phone or PC to upload and browse TV files.
+• Search, Preview & Batch ZIP: Filter folders, preview videos/audio/images in your browser, and download multiple files as a single ZIP.
+• 4-Digit PIN Protection: Lock your local Bridge session with a PIN and automatic lockout after repeated wrong attempts.
+• Clipboard & Web Remote: Paste passwords, links, and navigate TV playback directly from your phone.
 
-2. THE FETCHER – ACCELERATED DOWNLOAD MANAGER & TV BROWSER
-• Multi-Thread Download Engine: Download APKs, videos, documents, and archives with accelerated multi-connection streams.
-• TV-Optimized Web Browser: Navigate websites with remote-friendly D-pad controls and built-in ad blocking.
-• Smart Media Sniffer: Automatically detects downloadable video and audio streams while browsing.
-• Task Management: Pause, resume, retry, and install completed APK packages directly.
+2. DOWNLOADS & TV WEB BROWSER
+• Multi-Thread Downloader: Accelerate APKs, videos, and large files with live notification controls (Pause, Resume, Retry, Cancel).
+• Remote-Friendly Browser: Browse comfortably with D-pad controls, bookmarks, history, and a persistent AdBlocker toggle.
+• Multi-Link Media Sniffer: Automatically detects playable streams and direct download links while browsing.
 
-3. THE HUB – UNIFIED MEDIA LIBRARY & TV FILE BROWSER
-• Universal Media Organizer: Categorize and view videos, audio, documents, and APK packages in one clean dashboard.
-• TV File Manager: Full directory browser with grid and list views, parent folder navigation, and USB/external drive support.
-• Sideloaded App Launcher: Easily view and launch mobile apps that normally do not appear on standard Android TV home screens.
-• Live IPTV Stream Player: Load M3U/M3U8 playlists with ExoPlayer hardware-accelerated playback.
+3. THE HUB – FILES, FTP/SMB, IPTV & APPS
+• File & Media Organizer: Browse Videos, Audio, Documents, APKs, and folders with sorting by name/size/date, New Folder, ZIP export, and audio queue playback.
+• Local FTP & SMB Shares: Connect to NAS or PC network folders and search remote files smoothly.
+• IPTV Player & Editor: Import local or remote M3U/M3U8 lists, filter by group, add/edit/export channels, and pin favorites to Home.
+• Sideloaded App Manager: Discover, launch, install, and uninstall apps hidden from the standard TV launcher.
 
-4. THE OPTIMIZER – TV MEMORY CLEANER & STORAGE RECLAIMER
-• 1-Click RAM Booster: Free up active memory to prevent video playback stutter and lag.
-• Deep Cache Cleaner: Remove residual system and app cache junk to free up storage space.
-• Post-Installation APK Cleanup: Automatically detect and remove installer APKs after apps are installed.
-• Background Maintenance Service: Optional automated cleanup running quietly according to your schedule.
+4. CLEANER – STORAGE ANALYZER & RAM BOOST
+• Storage Analyzer & Large Files: Inspect disk usage and bulk-clean oversized or leftover APK installer files.
+• Deep Cache & RAM Boost: Free memory and temporary clutter for smoother 4K playback, with optional scheduled cleanup.
 
-5. FLEXIBLE CONFIGURATION & STORAGE CONTROL
-• Custom Storage Paths: Choose between internal storage, public downloads, or attached USB flash drives.
-• Smart Auto-Categorization: Automatically sort downloaded items into dedicated /APK, /Video, and /Music subfolders.
-• Multi-Thread Tuning: Adjust connection threads and Web Bridge port numbers to match your network speed.
-
-PRIVACY & PERMISSIONS:
-Hubit! respects your privacy. The application operates entirely locally on your device and private local area network. No telemetry data, personal identities, or file contents are collected or uploaded to external servers.
-
-Transform your Android TV experience with Hubit! – the ultimate utility for seamless TV file sharing, downloading, and memory optimization."""
+5. PRIVATE & READY IN 21 LANGUAGES
+• 100% Local Processing: Transfers stay on your home Wi-Fi with zero analytics tracking or ad SDKs.
+• Full Backup & Multilingual UI: Export/restore JSON backups and switch between English and 20 translated languages."""
     },
     {
         "code": "vi",
         "name": "Vietnamese",
-        "title": "Hubit: Quản lý File & Web TV",  # 29 chars
-        "short_desc": "Truyền file từ điện thoại sang TV, tải link, quản lý app và dọn dẹp bộ nhớ.",  # 76 chars
-        "full_desc": """Hubit! là ứng dụng tiện ích tất-cả-trong-một dành cho Android TV và Google TV, hỗ trợ truyền file, tải dữ liệu tốc độ cao, quản lý tệp tin và tối ưu hóa bộ nhớ chuyên nghiệp.
+        "title": "Hubit: Truyền File & Web TV",  # 27 chars
+        "short_desc": "Gửi file qua Wi-Fi lên TV, tải nhanh, xem IPTV và dọn bộ nhớ gọn nhẹ.",  # 71 chars
+        "full_desc": """Hubit! là ứng dụng tiện ích toàn diện giúp truyền file qua Wi-Fi, tải dữ liệu đa luồng, quản lý tệp, phát IPTV và dọn dẹp bộ nhớ cho Android TV, Google TV, điện thoại và máy tính bảng.
 
-Dễ dàng chuyển file, ứng dụng APK, video và liên kết văn bản trực tiếp từ điện thoại hoặc máy tính lên màn hình TV qua mạng Wi-Fi nội bộ mà không cần dây cáp, tài khoản đám mây hay USB.
+Chuyển nhanh file, gói APK, video, nhạc và văn bản clipboard giữa điện thoại, máy tính và TV trong mạng Wi-Fi nội bộ—không cần dây cáp, USB hay tài khoản đám mây.
 
-TÍNH NĂNG NỔI BẬT:
+TÍNH NĂNG CHÍNH:
 
-1. THE BRIDGE – TRUYỀN FILE & CLIPBOARD SIÊU TỐC
-• Máy chủ Web cục bộ: Mở địa chỉ IP hoặc quét mã QR từ điện thoại/PC để tải file lên TV ngay lập tức.
-• Đồng bộ Clipboard thời gian thực: Gửi nhanh văn bản, mật khẩu, link dài từ điện thoại lên TV mà không cần gõ remote.
-• An toàn tuyệt đối: Dữ liệu truyền hoàn toàn trong mạng Wi-Fi gia đình, không qua bất kỳ máy chủ trung gian nào.
+1. THE BRIDGE – BẢNG ĐIỀU KHIỂN WEB & REMOTE WIFI
+• Kết nối trình duyệt tức thì: Mở địa chỉ IP hoặc quét mã QR trên điện thoại/PC để tải lên và quản lý file trên TV.
+• Tìm kiếm, xem trước & tải ZIP: Lọc thư mục, xem trước ảnh/nhạc/video trên web và nén nhiều tệp thành file ZIP để tải về.
+• Khóa mã PIN 4 số: Bảo vệ phiên truyền file cục bộ kèm tự động tạm khóa nếu nhập sai nhiều lần.
+• Đồng bộ Clipboard & Điều khiển từ xa: Gửi mật khẩu, link dài và điều khiển TV ngay từ trình duyệt điện thoại.
 
-2. THE FETCHER – TRÌNH TẢI ĐA LUỒNG & DUYỆT WEB TV
-• Tải file đa luồng: Tăng tốc độ tải về cho các tệp APK, video, tài liệu với nhiều luồng kết nối đồng thời.
-• Trình duyệt tối ưu cho TV: Lướt web mượt mà bằng remote điều khiển từ xa, tích hợp sẵn tính năng chặn quảng cáo.
-• Bắt link video tự động: Tự phát hiện và đề xuất tải link media khi duyệt web.
-• Quản lý tác vụ: Tạm dừng, tiếp tục, tải lại và hỗ trợ cài đặt file APK trực tiếp sau khi tải xong.
+2. TẢI XUỐNG & TRÌNH DUYỆT WEB CHO TV
+• Trình tải đa luồng: Tăng tốc tải APK và video lớn kèm nút Tạm dừng, Tiếp tục, Thử lại ngay trên thông báo.
+• Trình duyệt tối ưu D-pad: Lướt web bằng remote với dấu trang, lịch sử và công tắc chặn quảng cáo.
+• Bắt đa liên kết media: Tự động phát hiện nhiều luồng phát và tệp tải về khi lướt web.
 
-3. THE HUB – KHO TỆP TIN & QUẢN LÝ ỨNG DỤNG ẨN
-• Phân loại thông minh: Quản lý khoa học video, nhạc, tài liệu và các gói cài đặt APK.
-• Quản lý file chuyên sâu: Trình duyệt thư mục TV trực quan (dạng lưới / danh sách), hỗ trợ ổ đĩa USB và thẻ nhớ ngoài.
-• Mở ứng dụng Sideload: Hiển thị và khởi chạy các app di động bị ẩn trên giao diện Android TV gốc.
-• Xem truyền hình IPTV: Hỗ trợ nạp danh sách kênh M3U/M3U8 phát mượt mà với trình phát ExoPlayer.
+3. THE HUB – TỆP TIN, FTP/SMB, IPTV & ỨNG DỤNG
+• Quản lý tệp & media: Sắp xếp theo tên/dung lượng/ngày, tạo thư mục mới, chia sẻ ZIP và hàng đợi phát nhạc.
+• Chia sẻ mạng FTP & SMB: Kết nối NAS hoặc thư mục PC nội bộ và tìm kiếm tệp từ xa nhanh chóng.
+• Trình phát & sửa IPTV: Nhập danh sách M3U/M3U8, lọc theo nhóm, thêm/sửa/xuất kênh và ghim kênh yêu thích ra Màn hình chính.
+• Quản lý app Sideload: Mở, cài đặt và gỡ bỏ các ứng dụng ẩn trên giao diện TV.
 
-4. THE OPTIMIZER – BẢO TRÌ & GIẢI PHÓNG BỘ NHỚ TV
-• Tăng tốc RAM 1 chạm: Giải phóng RAM chạy ngầm giúp xem phim 4K mượt mà, hạn chế tối đa giật lag.
-• Dọn rác bộ đệm Cache: Quét và xóa sâu bộ nhớ đệm tạm thời của ứng dụng và hệ thống.
-• Dọn dẹp tệp APK thừa: Tự động phát hiện và xóa file cài đặt APK sau khi cài xong để tiết kiệm dung lượng.
-• Dịch vụ tối ưu nền: Tự động kích hoạt dọn dẹp theo chu kỳ đã thiết lập mà không làm phiền trải nghiệm xem TV.
+4. DỌN DẸP – PHÂN TÍCH Ổ ĐĨA & TĂNG TỐC RAM
+• Tìm tệp lớn & xóa hàng loạt: Kiểm tra dung lượng trống, xóa tệp nặng hoặc gói APK cài đặt dư thừa.
+• Giải phóng RAM & bộ đệm: Tối ưu bộ nhớ giúp xem phim 4K mượt mà với lịch dọn dẹp tùy chọn.
 
-5. TÙY BIẾN HỆ THỐNG LINH HOẠT
-• Chọn vị trí lưu trữ: Lưu file vào bộ nhớ trong hoặc ổ cứng ngoài USB tiện lợi.
-• Tự động phân loại: Tự tạo và gom file vào các thư mục con /APK, /Video, /Nhạc.
-• Tùy chỉnh hiệu năng: Điều chỉnh số luồng tải và cổng kết nối Web Bridge theo nhu cầu.
-
-BẢO MẬT & QUYỀN RIÊNG TƯ:
-Hubit! cam kết tôn trọng quyền riêng tư của bạn. Ứng dụng hoạt động hoàn toàn offline trong mạng cục bộ LAN/Wi-Fi, không thu thập hay tải dữ liệu cá nhân của người dùng lên máy chủ bên ngoài."""
+5. RIÊNG TƯ & HỖ TRỢ 21 NGÔN NGỮ
+• Hoàn toàn nội bộ: Dữ liệu truyền trực tiếp qua Wi-Fi gia đình, không thu thập dữ liệu hay chèn SDK quảng cáo.
+• Sao lưu JSON & đa ngôn ngữ: Dễ dàng sao lưu cấu hình và chuyển đổi 21 ngôn ngữ hiển thị."""
     },
     {
-        "code": "es",
-        "name": "Spanish",
-        "title": "Hubit: Archivos y Web para TV",  # 29 chars
-        "short_desc": "Transfiere archivos, descarga enlaces, gestiona apps y optimiza tu Android TV.",  # 79 chars
-        "full_desc": """Hubit! es la solución integral de transferencia de archivos, gestión de descargas, explorador multimedia y optimizador de sistema para Android TV y Google TV.
+        "code": "es-ES",
+        "name": "Spanish (Spain)",
+        "title": "Hubit: Archivos y Puente TV",  # 27 chars
+        "short_desc": "Envía archivos al TV por Wi-Fi, descarga enlaces, reproduce IPTV y limpia.",  # 75 chars
+        "full_desc": """Hubit! es una utilidad todo en uno para transferir archivos por Wi-Fi, descargar enlaces multihilo, gestionar medios, reproducir IPTV y liberar espacio en Android TV, Google TV, móviles y tabletas.
 
-Transfiere archivos, paquetes APK, vídeos y enlaces desde tu móvil o PC directamente a tu televisor a través de tu red Wi-Fi local sin cables, registros ni memorias USB.
+Transfiere APK, vídeos, música, documentos y textos entre tu teléfono, PC y televisor mediante tu Wi-Fi local, sin cables, memorias USB ni cuentas en la nube.
 
-CARACTERÍSTICAS PRINCIPALES:
+FUNCIONES CLAVE:
 
-1. THE BRIDGE – TRANSFERENCIA LOCAL Y PORTAPAPELES
-• Servidor Web Integrado: Abre la dirección IP o escanea el código QR desde tu teléfono o PC para subir archivos al televisor al instante.
-• Portapapeles Universal: Envía textos largos, contraseñas y enlaces web directamente a la TV sin escribir con el mando.
-• 100% Privado y Local: Todo permanece dentro de tu red Wi-Fi doméstica.
+1. THE BRIDGE – PANEL WEB WI-FI Y MANDO
+• Acceso inmediato: Abre la IP en pantalla o escanea el QR desde tu móvil o PC para subir y explorar archivos del TV.
+• Buscar, previsualizar y ZIP: Filtra carpetas, reproduce vídeos/audio en el navegador y descarga varios archivos en un ZIP.
+• Bloqueo con PIN de 4 dígitos: Protege el acceso local con bloqueo automático ante intentos fallidos.
+• Portapapeles y mando web: Envía enlaces o contraseñas largas y controla la reproducción desde el teléfono.
 
-2. THE FETCHER – GESTOR DE DESCARGAS Y NAVEGADOR TV
-• Descargas Multihilo: Acelera la velocidad de descarga de archivos APK, vídeos y documentos.
-• Navegador Web Adaptado para TV: Navega con tu mando a distancia e incluye bloqueo de anuncios integrado.
-• Detector Inteligente de Medios: Identifica transmisiones de vídeo y audio descargables mientras navegas.
-• Control de Descargas: Pausa, reanuda, reintenta e instala paquetes APK descargados.
+2. DESCARGAS Y NAVEGADOR DE TV
+• Descargas multihilo: Acelera APK y archivos grandes con controles directos en la notificación (Pausa, Reanudar, Cancelar).
+• Navegador adaptado a TV: Usa el mando cómodamente con marcadores, historial y bloqueo de anuncios persistente.
+• Detector multienlace: Captura automáticamente transmisiones y enlaces descargables mientras navegas.
 
-3. THE HUB – BIBLIOTECA MULTIMEDIA Y GESTOR DE ARCHIVOS
-• Explorador de Archivos TV: Navegación completa por carpetas, vista de cuadrícula/lista y compatibilidad con memorias USB.
-• Lanzador de Apps Sideloaded: Accede y abre aplicaciones móviles que no aparecen en el inicio de Android TV.
-• Reproductor IPTV: Carga listas de canales M3U/M3U8 con reproducción fluida acelerada por hardware.
+3. THE HUB – ARCHIVOS, FTP/SMB, IPTV Y APPS
+• Gestor de archivos y biblioteca: Ordena por nombre/tamaño/fecha, crea carpetas, comparte en ZIP y usa cola de audio.
+• Redes locales FTP y SMB: Conecta carpetas de tu PC o NAS y busca archivos remotos fácilmente.
+• Reproductor y editor IPTV: Importa listas M3U/M3U8, filtra grupos, edita/exporta canales y fija favoritos en Inicio.
+• Gestor de apps sideload: Descubre, abre, instala y desinstala aplicaciones ocultas del launcher de TV.
 
-4. THE OPTIMIZER – LIMPIEZA DE MEMORIA Y ALMACENAMIENTO
-• Liberador de RAM en 1 Clic: Cierra procesos en segundo plano para evitar tirones en vídeos 4K.
-• Limpieza de Caché: Elimina archivos temporales y basura del sistema para recuperar espacio.
-• Eliminación de APK Residuales: Borra instaladores APK tras completar la instalación de apps.
-• Servicio en Segundo Plano: Mantenimiento programado automático y silencioso.
+4. LIMPIADOR – ANALIZADOR DE DISCO Y RAM
+• Buscador de archivos grandes: Detecta qué ocupa espacio y elimina en lote instaladores APK o archivos pesados.
+• Caché y RAM en 1 toque: Libera memoria para reproducir vídeo 4K sin cortes, con limpieza programable.
 
-5. CONFIGURACIÓN Y ALMACENAMIENTO PERSONALIZADO
-• Rutas a Medida: Elige guardar descargas en el almacenamiento interno o en discos USB externos.
-• Clasificación Automática: Organiza archivos en subcarpetas dedicadas (/APK, /Video, /Musica).
-
-Disfruta de la mejor experiencia en Android TV con Hubit!"""
+5. PRIVACIDAD Y 21 IDIOMAS
+• 100% local: Todas las transferencias ocurren en tu red Wi-Fi doméstica, sin rastreadores ni SDKs de anuncios.
+• Copia JSON y 21 idiomas: Exporta/restaura tu configuración y cambia de idioma al instante."""
     },
     {
-        "code": "fr",
-        "name": "French",
-        "title": "Hubit: Fichiers & Web pour TV",  # 29 chars
-        "short_desc": "Transférez des fichiers, téléchargez des liens et optimisez votre Android TV.",  # 78 chars
-        "full_desc": """Hubit! est une suite complète de transfert de fichiers, gestionnaire de téléchargements, explorateur multimédia et optimiseur pour Android TV et Google TV.
+        "code": "pt-BR",
+        "name": "Portuguese (Brazil)",
+        "title": "Hubit: Arquivos e Ponte TV",  # 26 chars
+        "short_desc": "Envie arquivos por Wi-Fi para TV, baixe links, veja IPTV e limpe espaço.",  # 74 chars
+        "full_desc": """Hubit! é um utilitário completo para transferir arquivos via Wi-Fi, acelerar downloads, organizar mídias, assistir IPTV e limpar armazenamento no Android TV, Google TV, celulares e tablets.
 
-Transférez facilement des fichiers, des applications APK, des vidéos et des liens depuis votre smartphone ou PC directement vers votre téléviseur via votre réseau Wi-Fi local sans câble ni clé USB.
+Envie APKs, vídeos, músicas, documentos e textos entre celular, PC e TV na sua rede Wi-Fi local, sem cabos, pen drives ou contas na nuvem.
 
-FONCTIONNALITÉS PRINCIPALES :
+RECURSOS PRINCIPAIS:
 
-1. THE BRIDGE – TRANSFERT LOCAL ET PRESSE-PAPIER
-• Serveur Web Embarqué : Ouvrez l'adresse IP affichée ou scannez le code QR depuis votre téléphone pour envoyer des fichiers instantanément.
-• Presse-papier Universel : Envoyez du texte long, des mots de passe et des URL sans saisie pénible à la télécommande.
-• Confidentialité Totale : Les transferts restent cantonnés à votre réseau Wi-Fi local privé.
+1. THE BRIDGE – PAINEL WEB WI-FI E CONTROLE
+• Acesso rápido pelo navegador: Abra o IP ou escaneie o QR Code no celular ou PC para enviar e gerenciar arquivos da TV.
+• Busca, prévia e ZIP em lote: Filtre pastas, visualize vídeos/áudio no navegador e baixe vários itens em um único ZIP.
+• Proteção por PIN de 4 dígitos: Trave o acesso local com bloqueio temporário automático após tentativas incorretas.
+• Área de transferência e controle web: Envie links ou senhas longas e controle a TV pelo navegador do celular.
 
-2. THE FETCHER – TÉLÉCHARGEMENT MULTI-FLUX ET NAVIGATEUR TV
-• Moteur Multi-Connexions : Accélérez le téléchargement de vos fichiers APK, vidéos et archives.
-• Navigateur Web pour TV : Naviguez à la télécommande avec blocage des publicités intégré.
-• Détecteur de Médias : Repérez et téléchargez automatiquement les flux vidéo et audio détectés.
+2. DOWNLOADS E NAVEGADOR PARA TV
+• Downloads multithread: Baixe APKs e arquivos grandes com controles na notificação (Pausar, Retomar, Cancelar).
+• Navegador para controle remoto: Navegue facilmente com favoritos, histórico e bloqueador de anúncios persistente.
+• Captura de vários links: Detecta fluxos de mídia e arquivos baixáveis automaticamente durante a navegação.
 
-3. THE HUB – MÉDIATHÈQUE ET GESTIONNAIRE DE FICHIERS
-• Explorateur de Fichiers TV : Navigation par dossiers, affichage en grille/liste et gestion des clés USB externes.
-• Lanceur d'Applications Masquées : Lancez les applications mobiles sideloadées invisibles sur l'écran d'accueil TV.
-• Lecteur IPTV : Chargez vos listes M3U/M3U8 avec lecture fluide via ExoPlayer.
+3. THE HUB – ARQUIVOS, FTP/SMB, IPTV E APPS
+• Organizador de arquivos: Ordene por nome/tamanho/data, crie pastas, compartilhe em ZIP e monte fila de áudio.
+• Pastas de rede FTP e SMB: Conecte-se a servidores NAS ou PC locais e pesquise arquivos remotos.
+• Player e editor de IPTV: Importe listas M3U/M3U8, filtre por grupo, edite/exporte canais e fixe favoritos no Início.
+• Gerenciador de apps sideload: Encontre, abra, instale e desinstale aplicativos ocultos da tela inicial da TV.
 
-4. THE OPTIMIZER – NETTOYAGE MÉMOIRE ET ACCÉLÉRATEUR
-• Boost RAM en 1 Clic : Libérez la mémoire vive pour fluidifier vos vidéos 4K.
-• Nettoyage Approfondi du Cache : Supprimez les fichiers temporaires pour récupérer de l'espace disque.
-• Suppression des APK Résiduels : Effacez les fichiers d'installation APK devenus inutiles.
+4. LIMPADOR – ANALISADOR DE DISCO E RAM
+• Localizador de arquivos grandes: Veja o uso de espaço e remova em lote APKs antigos ou arquivos pesados.
+• Cache e reforço de RAM: Libere memória para vídeo 4K fluido, com limpeza agendada opcional.
 
-5. PARAMÈTRES ET STOCKAGE PERSONNALISÉS
-• Emplacement au Choix : Stockez vos fichiers sur la mémoire interne ou sur un support USB externe.
-• Rangement Automatique : Classez vos fichiers dans des sous-dossiers dédiés (/APK, /Video, /Musique).
-
-Optimisez votre expérience Android TV dès maintenant avec Hubit!"""
+5. PRIVACIDADE E 21 IDIOMAS
+• Tudo local: Nenhuma coleta de dados ou SDK de anúncios—suas transferências ficam no Wi-Fi da sua casa.
+• Backup JSON e 21 idiomas: Exporte/restaure ajustes e alterne entre 21 idiomas com facilidade."""
     },
     {
-        "code": "de",
-        "name": "German",
-        "title": "Hubit: TV Dateien & WebBridge",  # 29 chars
-        "short_desc": "Dateien übertragen, Links laden, Apps verwalten und Android TV optimieren.",  # 75 chars
-        "full_desc": """Hubit! ist das All-in-One Werkzeug für Dateiübertragung, Download-Management, Dateiverwaltung und Systemoptimierung auf Android TV und Google TV.
+        "code": "fr-FR",
+        "name": "French (France)",
+        "title": "Hubit: Fichiers & Pont TV",  # 26 chars
+        "short_desc": "Transférez vos fichiers en Wi-Fi sur TV, téléchargez, lisez IPTV et nettoyez.",  # 79 chars
+        "full_desc": """Hubit! est un utilitaire tout-en-un pour transférer des fichiers en Wi-Fi, accélérer les téléchargements, gérer vos médias, lire l'IPTV et libérer du stockage sur Android TV, Google TV, smartphones et tablettes.
 
-Übertragen Sie Dateien, APK-Dateien, Videos und Zwischenablage-Texte blitzschnell von Ihrem Smartphone oder Computer direkt auf Ihren Fernseher über Ihr lokales WLAN – ganz ohne Kabel oder USB-Sticks.
+Échangez APK, vidéos, musiques, documents et textes entre téléphone, PC et TV sur votre Wi-Fi local—sans câble, clé USB ni compte cloud.
+
+FONCTIONS CLÉS :
+
+1. THE BRIDGE – TABLEAU WEB WI-FI & TÉLÉCOMMANDE
+• Accès navigateur instantané : Ouvrez l'IP ou scannez le QR code pour envoyer et parcourir les fichiers du téléviseur.
+• Recherche, aperçu & ZIP : Filtrez les dossiers, prévisualisez vidéos/audio dans le navigateur et téléchargez en ZIP.
+• Code PIN à 4 chiffres : Sécurisez l'accès local avec verrouillage automatique après plusieurs essais erronés.
+• Presse-papiers & télécommande web : Envoyez liens ou mots de passe et pilotez la TV depuis votre téléphone.
+
+2. TÉLÉCHARGEMENTS & NAVIGATEUR TV
+• Moteur multi-connexions : Accélérez APK et gros fichiers avec boutons Pause, Reprendre et Annuler en notification.
+• Navigateur adapté à la télécommande : Favoris, historique et bloqueur de publicités persistant intégrés.
+• Détecteur multi-liens : Repère automatiquement les flux vidéo et liens téléchargeables sur le web.
+
+3. THE HUB – FICHIERS, FTP/SMB, IPTV & APPS
+• Explorateur complet : Tri par nom/taille/date, Nouveau dossier, partage ZIP et file d'attente audio.
+• Partages réseau FTP & SMB : Accédez à vos dossiers PC ou NAS et recherchez des fichiers à distance.
+• Lecteur & éditeur IPTV : Importez des listes M3U/M3U8, filtrez par groupe, modifiez/exportez et épinglez vos favoris.
+• Gestionnaire d'apps sideloadées : Lancez, installez et désinstallez les apps absentes de l'accueil TV.
+
+4. NETTOYEUR – ANALYSE DISQUE & RAM
+• Recherche de gros fichiers : Repérez les fichiers volumineux et supprimez en lot APK résiduels ou doublons.
+• Cache & boost RAM : Libérez la mémoire pour une lecture 4K fluide, avec nettoyage planifié en option.
+
+5. CONFIDENTIALITÉ & 21 LANGUES
+• 100 % local : Aucun suivi publicitaire ni envoi cloud—tout reste sur votre réseau Wi-Fi domestique.
+• Sauvegarde JSON & 21 langues : Exportez/restaurez vos réglages et changez de langue à tout moment."""
+    },
+    {
+        "code": "de-DE",
+        "name": "German (Germany)",
+        "title": "Hubit: TV Dateien & Brücke",  # 27 chars
+        "short_desc": "Dateien per WLAN ans TV senden, Links laden, IPTV spielen & Speicher leeren.",  # 78 chars
+        "full_desc": """Hubit! ist das kompakte Werkzeug für WLAN-Dateiübertragung, Multi-Thread-Downloads, Dateiverwaltung, IPTV-Wiedergabe und Speicherbereinigung auf Android TV, Google TV, Smartphones und Tablets.
+
+Senden Sie APKs, Videos, Musik, Dokumente und Texte zwischen Handy, PC und Fernseher über Ihr lokales WLAN – ohne Kabel, USB-Stick oder Cloud-Konto.
 
 HAUPTFUNKTIONEN:
 
-1. THE BRIDGE – LOKALE DATEI- & ZWISCHENABLAGE-ÜBERTRAGUNG
-• Integrierter Webserver: Öffnen Sie die angezeigte IP-Adresse oder scannen Sie den QR-Code mit Ihrem Handy, um Dateien sofort hochzuladen.
-• Universelle Zwischenablage: Senden Sie lange Texte, Passwörter und Webadressen direkt an den Fernseher.
-• 100% Privat: Alle Daten verbleiben vollständig in Ihrem lokalen Heimnetzwerk.
+1. THE BRIDGE – WLAN-DASHBOARD & WEB-FERNBEDIENUNG
+• Sofortiger Browser-Zugriff: IP-Adresse öffnen oder QR-Code scannen, um TV-Dateien direkt hochzuladen und zu verwalten.
+• Suche, Vorschau & Batch-ZIP: Ordner filtern, Medien direkt im Browser ansehen und mehrere Dateien als ZIP laden.
+• 4-stelliger PIN-Schutz: Schützt die Bridge-Sitzung mit automatischer Sperre nach Fehlversuchen.
+• Zwischenablage & Web-Remote: Lange Links oder Passwörter senden und die Wiedergabe vom Handy steuern.
 
-2. THE FETCHER – SCHNELLER DOWNLOAD-MANAGER & TV-BROWSER
-• Multi-Thread-Download: Beschleunigtes Herunterladen von APKs, Videos und Dokumenten über mehrere Datenströme.
-• TV-Webbrowser: Bequem mit der Fernbedienung im Web surfen inklusive integriertem Werbeblocker.
-• Medien-Sniffer: Erkennt automatisch herunterladbare Video- und Audioquellen.
+2. DOWNLOADS & TV-WEBBROWSER
+• Multi-Thread-Downloader: Schnelle APK- und Video-Downloads mit Pause-, Fortsetzen- und Abbruch-Steuerung in der Benachrichtigung.
+• TV-Browser für Fernbedienung: Lesezeichen, Verlauf und dauerhafter Werbeblocker integriert.
+• Multi-Link-Medienspürer: Erkennt herunterladbare Video- und Audio-Streams beim Surfen automatisch.
 
-3. THE HUB – MEDIENBIBLIOTHEK & TV-DATEIMANAGER
-• TV-Dateibrowser: Intuitive Ordnernavigation mit Raster- und Listenansicht sowie Unterstützung für USB-Speicher.
-• Sideload-App-Starter: Starten Sie mobile Apps, die auf der Standard-TV-Startseite nicht angezeigt werden.
-• IPTV-Player: M3U- und M3U8-Playlists mit nativer Hardware-Beschleunigung wiedergeben.
+3. THE HUB – DATEIEN, FTP/SMB, IPTV & APPS
+• Dateimanager & Mediathek: Sortieren nach Name/Größe/Datum, neuer Ordner, ZIP-Teilen und Audio-Warteschlange.
+• Lokale FTP- & SMB-Freigaben: Mit PC oder NAS verbinden und Netzwerkdateien gezielt durchsuchen.
+• IPTV-Player & Editor: M3U/M3U8-Listen importieren, Gruppen filtern, Kanäle bearbeiten/exportieren und Favoriten anheften.
+• Sideload-App-Manager: Versteckte Apps auf dem TV finden, starten, installieren und deinstallieren.
 
-4. THE OPTIMIZER – RAM-BOOSTER & SPEICHERBEREINIGUNG
-• 1-Klick RAM-Boost: Hintergrundprozesse beenden für ruckelfreie 4K-Videowiedergabe.
-• Cache-Bereinigung: Entfernt System- und App-Zwischenspeicher zur Freigabe von Speicherplatz.
-• APK-Reste entfernen: Löscht Installationsdateien automatisch nach erfolgreicher Installation.
+4. REINIGER – SPEICHERANALYSE & RAM-BOOST
+• Große-Dateien-Finder: Speicherfresser erkennen und alte APK-Installer oder große Dateien gesammelt löschen.
+• Cache & RAM-Optimierung: Speicher für flüssige 4K-Wiedergabe freigeben, optional nach Zeitplan.
 
-5. INDIVIDUELLE SPEICHERVERWALTUNG
-• Speicherort wählen: Speichern auf dem internen Speicher oder externen USB-Festplatten.
-• Automatische Sortierung: Ordnet Dateien automatisch in passende Unterordner ein (/APK, /Video, /Musik).
-
-Holen Sie das Beste aus Ihrem Android TV heraus mit Hubit!"""
+5. PRIVAT & IN 21 SPRACHEN
+• 100 % lokal: Keine Cloud-Uploads, kein Tracking und keine Werbe-SDKs.
+• JSON-Backup & 21 Sprachen: Einstellungen sichern/wiederherstellen und jederzeit zwischen 21 Sprachen wechseln."""
     },
     {
-        "code": "it",
-        "name": "Italian",
-        "title": "Hubit: File e Web per TV",  # 25 chars
-        "short_desc": "Trasferisci file, scarica link, gestisci app e ottimizza la tua Android TV.",  # 77 chars
-        "full_desc": """Hubit! è l'applicazione completa per il trasferimento file, la gestione dei download, l'esplorazione multimediale e l'ottimizzazione di Android TV e Google TV.
+        "code": "it-IT",
+        "name": "Italian (Italy)",
+        "title": "Hubit: File TV e Ponte Wi-Fi",  # 28 chars
+        "short_desc": "Invia file alla TV via Wi-Fi, scarica link, guarda IPTV e libera spazio.",  # 74 chars
+        "full_desc": """Hubit! è l'app completa per trasferire file via Wi-Fi, accelerare i download, gestire archivi, riprodurre IPTV e pulire la memoria su Android TV, Google TV, smartphone e tablet.
 
-Invia file, pacchetti APK, filmati e testi dagli appunti dal tuo smartphone o computer direttamente al televisore tramite la rete Wi-Fi locale, senza cavi né chiavette USB.
+Scambia APK, video, musica, documenti e testi tra telefono, PC e televisore sulla rete Wi-Fi locale, senza cavi, chiavette USB o account cloud.
 
-CARATTERISTICHE PRINCIPALI:
+FUNZIONI PRINCIPALI:
 
-1. THE BRIDGE – TRASFERIMENTO FILE E APPUNTI IN RETE LOCALE
-• Server Web Integrato: Accedi all'indirizzo IP mostrato o inquadra il codice QR dal tuo telefono per inviare file all'istante.
-• Appunti Universali: Condividi testi lunghi, password e link web senza digitare con il telecomando.
-• Privacy Assoluta: Nessun dato transita su server esterni, tutto rimane nella tua rete domestica.
+1. THE BRIDGE – PANNELLO WEB WI-FI E TELECOMANDO
+• Accesso browser immediato: Apri l'IP o inquadra il QR code dal telefono per caricare e gestire i file della TV.
+• Ricerca, anteprima e ZIP: Filtra cartelle, guarda video o foto nel browser e scarica più file in un unico ZIP.
+• Blocco PIN a 4 cifre: Proteggi la connessione locale con blocco automatico dopo tentativi errati.
+• Appunti e telecomando web: Invia password o URL lunghi e controlla la TV direttamente dal cellulare.
 
-2. THE FETCHER – DOWNLOAD ACCELERATO E BROWSER TV
-• Download Multi-Connessione: Velocizza il download di APK, video e file compressi.
-• Browser Web per TV: Naviga comodamente tramite telecomando con blocco della pubblicità integrato.
-• Rilevamento Multimediale: Intercetta automaticamente link a contenuti video e audio scaricabili.
+2. DOWNLOAD E BROWSER TV
+• Motore multi-thread: Scarica APK e file grandi con controlli rapidi in notifica (Pausa, Riprendi, Annulla).
+• Browser per telecomando: Segnalibri, cronologia e blocco annunci persistente integrati.
+• Rilevatore multi-link: Individua automaticamente flussi video e file scaricabili durante la navigazione.
 
-3. THE HUB – GESTORE FILE E APPLICAZIONI SIDELOAD
-• Esploratore File per TV: Vista a griglia o elenco, navigazione tra cartelle e supporto a memorie USB.
-• Avvio App Sideload: Visualizza e apri le app mobili normalmente nascoste sulla schermata principale TV.
-• Riproduttore IPTV: Carica playlist M3U/M3U8 con riproduzione fluida ExoPlayer.
+3. THE HUB – FILE, FTP/SMB, IPTV E APP
+• Gestore file e media: Ordina per nome/dimensione/data, crea cartelle, condividi ZIP e gestisci la coda audio.
+• Cartelle di rete FTP e SMB: Collegati a PC o NAS locali e cerca i file remoti in un attimo.
+• Lettore ed editor IPTV: Importa liste M3U/M3U8, filtra per gruppo, modifica/esporta canali e fissa i preferiti in Home.
+• Gestore app sideload: Trova, avvia, installa e disinstalla app nascoste dalla schermata TV.
 
-4. THE OPTIMIZER – PULIZIA MEMORIA E OTTIMIZZAZIONE
-• Boost RAM in 1 Clic: Libera memoria per garantire una riproduzione video 4K fluida e senza blocchi.
-• Pulizia Approfondita Cache: Elimina file temporanei e spazzatura di sistema.
-• Rimozione File APK Residui: Elimina i pacchetti di installazione una volta completata l'installazione.
+4. PULIZIA – ANALISI DISCO E RAM BOOST
+• Ricerca file grandi: Scopri cosa occupa spazio ed elimina in blocco file pesanti o APK residui.
+• Cache e RAM in 1 tocco: Libera memoria per una riproduzione 4K fluida, anche con pulizia programmata.
 
-5. CONFIGURAZIONE FLESSIBILE
-• Scelta Percorso: Salva i download nella memoria interna o su supporti USB esterni.
-• Categorizzazione Automatica: Smista automaticamente i file nelle cartelle /APK, /Video, /Musica.
-
-Sfrutta al massimo la tua Android TV con Hubit!"""
+5. PRIVACY E 21 LINGUE
+• 100% locale: Nessun tracciamento né SDK pubblicitari; tutti i dati restano nella tua rete Wi-Fi.
+• Backup JSON e 21 lingue: Esporta o ripristina le impostazioni e scegli tra 21 lingue."""
     },
     {
-        "code": "pt",
-        "name": "Portuguese (Brazil)",
-        "title": "Hubit: Arquivos e Web na TV",  # 27 chars
-        "short_desc": "Transfira arquivos, baixe links, gerencie apps e otimize sua Android TV.",  # 73 chars
-        "full_desc": """Hubit! é a ferramenta completa de transferência de arquivos, gerenciamento de downloads, organização de mídia e otimização para Android TV e Google TV.
+        "code": "ru-RU",
+        "name": "Russian (Russia)",
+        "title": "Hubit: Файлы ТВ и Мост Wi-Fi",  # 28 chars
+        "short_desc": "Файлы на ТВ по Wi-Fi, быстрая загрузка, IPTV-плеер и очистка памяти.",  # 69 chars
+        "full_desc": """Hubit! — универсальный инструмент для передачи файлов по Wi-Fi, многопоточной загрузки, управления хранилищем, просмотра IPTV и очистки памяти на Android TV, Google TV, смартфонах и планшетах.
 
-Envie arquivos, pacotes APK, vídeos e links de texto do seu celular ou computador diretamente para a sua televisão via Wi-Fi local, sem precisar de cabos, pen drives ou contas em nuvem.
-
-DESTAQUES DO APLICATIVO:
-
-1. THE BRIDGE – TRANSFERÊNCIA LOCAL E ÁREA DE TRANSFERÊNCIA
-• Servidor Web Integrado: Abra o IP ou leia o QR Code no celular para enviar arquivos instantaneamente para a TV.
-• Área de Transferência em Tempo Real: Envie textos longos, senhas e links sem precisar digitar com o controle remoto.
-• 100% Seguro e Local: Todos os envios ocorrem exclusivamente na sua rede Wi-Fi residencial.
-
-2. THE FETCHER – GERENCIADOR DE DOWNLOADS E NAVEGADOR TV
-• Download com Múltiplas Conexões: Baixe arquivos APK, filmes e documentos com velocidade acelerada.
-• Navegador Web para TV: Navegue com o controle remoto com bloqueador de anúncios integrado.
-• Capturador Inteligente de Mídia: Identifica e facilita o download de vídeos e músicas enquanto você navega.
-
-3. THE HUB – GERENCIADOR DE ARQUIVOS E APPS
-• Explorador de Arquivos para TV: Exibição em grade ou lista, suporte a unidades USB externas e navegação por pastas.
-• Iniciador de Apps Sideload: Abra aplicativos móveis que não aparecem na tela inicial padrão da TV.
-• Player de IPTV: Reproduza listas de canais M3U e M3U8 com aceleração por hardware.
-
-4. THE OPTIMIZER – LIMPEZA DE MEMÓRIA E RAM
-• Impulsionador de RAM com 1 Clique: Libere memória para assistir a vídeos em 4K sem engasgos.
-• Limpeza Profunda de Cache: Remova arquivos temporários e lixo do sistema para liberar espaço.
-• Exclusão de APKs Residuais: Apague arquivos instaladores após a instalação dos aplicativos.
-
-5. ARMAZENAMENTO E CONFIGURAÇÕES
-• Escolha de Diretório: Salve na memória interna ou em dispositivos USB conectados.
-• Separação Automática: Classifique arquivos nas pastas dedicadas /APK, /Video, /Musica.
-
-Otimize sua experiência na Android TV com o Hubit!"""
-    },
-    {
-        "code": "ru",
-        "name": "Russian",
-        "title": "Hubit: Файлы и Сеть для ТВ",  # 26 chars
-        "short_desc": "Передача файлов с телефона на ТВ, загрузка по ссылкам и очистка памяти.",  # 73 chars
-        "full_desc": """Hubit! — это универсальный инструмент для передачи файлов, загрузки по прямым ссылкам, управления медиатекой и оптимизации памяти на Android TV и Google TV.
-
-Передавайте файлы, APK-приложения, фильмы и текст из буфера обмена с телефона или ПК прямо на телевизор по локальной сети Wi-Fi без проводов, флешек и облачных хранилищ.
+Передавайте APK, видео, музыку, документы и текст между телефоном, ПК и телевизором по домашней сети Wi-Fi без кабелей, флешек и облачных сервисов.
 
 ОСНОВНЫЕ ВОЗМОЖНОСТИ:
 
-1. THE BRIDGE – ЛОКАЛЬНАЯ ПЕРЕДАЧА ФАЙЛОВ И ТЕКСТА
-• Встроенный веб-сервер: Откройте указанный IP-адрес или отсканируйте QR-код смартфоном для мгновенной отправки файлов на ТВ.
-• Синхронизация буфера обмена: Отправляйте длинные пароли и ссылки с телефона на экран ТВ без ввода с пульта.
-• Полная конфиденциальность: Передача данных происходит исключительно внутри вашей домашней сети Wi-Fi.
+1. THE BRIDGE – ВЕБ-ПАНЕЛЬ И ПУЛЬТ ПО WI-FI
+• Мгновенный доступ из браузера: Откройте IP-адрес или отсканируйте QR-код с телефона для загрузки и просмотра файлов ТВ.
+• Поиск, предпросмотр и ZIP: Фильтруйте папки, просматривайте медиа в браузере и скачивайте файлы одним ZIP-архивом.
+• Защита 4-значным PIN-кодом: Локальный доступ под защитой PIN с автоблокировкой после неверных попыток.
+• Буфер обмена и веб-пульт: Отправляйте длинные ссылки и пароли и управляйте ТВ со смартфона.
 
-2. THE FETCHER – МНОГОПОТОЧНЫЙ ЗАГРУЗЧИК И ТВ-БРАУЗЕР
-• Ускоренная загрузка: Скачивайте APK-файлы, видео и архивы в несколько потоков.
-• ТВ-веб-браузер: Удобная навигация пультом ДУ со встроенной блокировкой рекламы.
-• Перехватчик медиа: Автоматическое определение видеопотоков для загрузки во время веб-серфинга.
+2. ЗАГРУЗЧИК И ТВ-БРАУЗЕР
+• Многопоточные загрузки: Быстрое скачивание APK и крупных файлов с кнопками паузы, продолжения и отмены в уведомлении.
+• Браузер под пульт: Закладки, история и постоянный блокировщик рекламы.
+• Поиск медиа-ссылок: Автоматически находит видеопотоки и файлы для загрузки при просмотре сайтов.
 
-3. THE HUB – ФАЙЛОВЫЙ МЕНЕДЖЕР И СКРЫТЫЕ ПРИЛОЖЕНИЯ
-• Проводник файлов для ТВ: Удобная сетка/список файлов, поддержка внешних USB-накопителей.
-• Запуск сторонних приложений: Запуск мобильных приложений, скрытых на стандартном главном экране Android TV.
-• Просмотр IPTV: Поддержка плейлистов M3U/M3U8 с аппаратным ускорением воспроизведения.
+3. THE HUB – ФАЙЛЫ, FTP/SMB, IPTV И ПРИЛОЖЕНИЯ
+• Файловый менеджер: Сортировка по имени/размеру/дате, создание папок, отправка ZIP и очередь аудио.
+• Сетевые папки FTP и SMB: Подключайтесь к ПК или NAS и ищите файлы по локальной сети.
+• Плеер и редактор IPTV: Импорт M3U/M3U8, фильтры по группам, правка/экспорт каналов и закрепление избранного на Главной.
+• Менеджер приложений: Поиск, запуск, установка и удаление сторонних (sideload) приложений.
 
-4. THE OPTIMIZER – ОЧИСТКА ПАМЯТИ И УСКОРЕНИЕ RAM
-• Ускорение RAM в 1 клик: Освобождение оперативной памяти для плавного воспроизведения 4K видео.
-• Глубокая очистка кэша: Удаление временных файлов системы и приложений.
-• Удаление остаточных APK: Очистка установочных пакетов после завершения установки приложений.
+4. ОЧИСТКА – АНАЛИЗ ДИСКА И УСКОРЕНИЕ RAM
+• Поиск крупных файлов: Находите объёмные файлы и массово удаляйте лишние или остаточные APK.
+• Кэш и очистка RAM: Освобождайте память для плавного 4K-видео, включая очистку по расписанию.
 
-5. НАСТРОЙКИ ХРАНИЛИЩА
-• Выбор пути: Сохранение на внутреннюю память или внешний USB-диск.
-• Автосортировка: Автоматическое распределение по папкам /APK, /Video, /Music.
-
-Сделайте ваш Android TV удобнее с приложением Hubit!"""
+5. ПРИВАТНОСТЬ И 21 ЯЗЫК
+• Полностью локально: Без рекламы, аналитики и облачных серверов — только ваша сеть Wi-Fi.
+• Резервные копии JSON и 21 язык: Сохраняйте и восстанавливайте настройки на любом из 21 языков."""
     },
     {
-        "code": "ja",
-        "name": "Japanese",
-        "title": "Hubit: TVファイル管理と転送",  # 18 chars
-        "short_desc": "スマホからTVへファイル転送、リンク高速DL、アプリ管理とメモリ最適化。",  # 38 chars
-        "full_desc": """Hubit!（ハビット）は、Android TV および Google TV のために設計されたオールインワンのファイル転送、ダウンロード管理、メディア整理、システム最適化アプリです。
+        "code": "ja-JP",
+        "name": "Japanese (Japan)",
+        "title": "Hubit: Wi-Fi転送・TVファイル管理",  # 22 chars
+        "short_desc": "Wi-FiでTVへファイル送信、高速DL、IPTV再生、空き容量の整理まで。",  # 39 chars
+        "full_desc": """Hubit! は、Android TV・Google TV・スマホ・タブレット向けのWi-Fiファイル転送、マルチスレッドダウンロード、メディア管理、IPTV再生、容量最適化ツールです。
 
-ケーブルやUSBメモリ、クラウドサービスを使わずに、同一Wi-Fiネットワーク上のスマホやPCからファイル、APK、動画、クリップボードのテキストをテレビへ瞬時に転送できます。
+ケーブルやUSBメモリ、クラウドアカウントなしで、同じWi-Fi内のスマホ・PCとテレビ間でAPK、動画、音楽、ドキュメント、テキストをすばやくやり取りできます。
 
 主な機能：
 
-1. THE BRIDGE – Wi-Fiローカルファイル＆テキスト転送
-• 内蔵Webサーバー: 画面のIPアドレスにアクセス、またはQRコードをスマホで読み取るだけでファイル送信が可能。
-• リアルタイムクリップボード: スマホから長いURLやパスワードをテレビへ送信し、リモコンでの文字入力を省略。
-• 完全ローカル設計: 自宅のローカルネットワーク内のみで処理されるためプライバシーも安心。
+1. THE BRIDGE – Wi-Fiダッシュボード＆Webリモコン
+• ブラウザからすぐ接続: 画面のIPアドレスを開くかQRコードを読み取って、テレビのファイル送受信が可能。
+• 検索・プレビュー・一括ZIP: フォルダ検索やブラウザ内での動画/音声/画像プレビュー、複数ファイルのZIP一括保存に対応。
+• 4桁PINロック: ローカル接続をPINで保護し、連続誤入力時は自動で一時ロック。
+• クリップボード＆Webリモコン: 長いURLやパスワードを送信し、スマホからテレビ操作も行えます。
 
-2. THE FETCHER – 高速マルチスレッドDL＆TVブラウザ
-• 高速ダウンロード: 複数接続によるAPKや動画ファイルの高速保存。
-• TV最適化ブラウザ: リモコンで快適に操作可能。広告ブロック機能も搭載。
-• メディア自動検出: Webブラウジング中に動画や音声ストリームを検出して保存可能。
+2. ダウンロード＆TVブラウザ
+• マルチスレッドDL: APKや大容量ファイルを高速保存。通知から一時停止・再開・キャンセル操作が可能。
+• リモコン対応ブラウザ: ブックマーク、履歴、継続的な広告ブロック機能を搭載。
+• マルチリンク検出: 閲覧中の動画ストリームやダウンロード可能なリンクを自動検出します。
 
-3. THE HUB – メディア整理＆TVファイルマネージャー
-• TVファイルブラウザ: グリッド・リスト表示対応。USBメモリや外付けストレージの読み込みに対応。
-• サイドロードアプリ起動: TVのホーム画面に表示されないスマホ向けアプリを一覧表示して起動。
-• IPTV再生: M3U/M3U8プレイリストの読み込みとスムーズな動画再生。
+3. THE HUB – ファイル・FTP/SMB・IPTV・アプリ管理
+• ファイル＆メディア整理: 名前/サイズ/日付順の並び替え、新規フォルダ作成、ZIP共有、音声再生キューに対応。
+• ローカルFTP / SMB共有: PCやNASの共有フォルダへ接続し、リモートファイルも検索可能。
+• IPTVプレイヤー＆編集: M3U/M3U8の取り込み、グループ絞り込み、チャンネル追加・編集・書き出し、ホーム固定に対応。
+• サイドロードアプリ管理: TV標準ホームに表示されないアプリを検索・起動・インストール・アンインストール。
 
-4. THE OPTIMIZER – メモリ解放＆ストレージ清掃
-• ワンタップRAMブースト: バックグラウンドプロセスを解放し、4K動画のコマ落ちを軽減。
-• キャッシュクリーン: アプリやシステムの一時ファイルを削除して空き容量を確保。
-• インストール済みAPKの自動削除: アプリインストール完了後に不要になったAPKを削除。
+4. クリーナー – ストレージ分析＆RAM解放
+• 大容量ファイル検索: 容量を圧迫するファイルや不要なAPKを一括削除して空き容量を確保。
+• キャッシュ削除＆RAM整理: 4K再生を快適にするメモリ解放や定期クリーンアップに対応。
 
-5. 柔軟なストレージ設定
-• 保存先選択: 内蔵ストレージまたは接続した外付けUSBを選択可能。
-• 自動フォルダ仕分け: /APK、/Video、/Musicフォルダへ自動整理。
-
-Hubit! で Android TV の使いやすさを大幅に向上させましょう！"""
+5. 安心のローカル動作＆21言語対応
+• 広告SDK・追跡なし: すべての転送は自宅Wi-Fi内で完結し、外部サーバーへ送信されません。
+• JSONバックアップ＆21言語: 設定の書き出し・復元と21言語の切り替えに対応。"""
     },
     {
-        "code": "ko",
-        "name": "Korean",
-        "title": "Hubit: TV 파일 전송 및 관리",  # 19 chars
-        "short_desc": "스마트폰에서 TV로 파일 전송, 초고속 다운로드, 앱 관리 및 메모리 최적화.",  # 42 chars
-        "full_desc": """Hubit!은 Android TV 및 Google TV 기기를 위한 올인원 로컬 파일 전송, 다운로드 관리, 미디어 탐색기 및 시스템 최적화 도구입니다.
+        "code": "ko-KR",
+        "name": "Korean (South Korea)",
+        "title": "Hubit: TV 파일 전송 및 Wi-Fi 브리지",  # 24 chars
+        "short_desc": "Wi-Fi로 TV 파일 전송, 빠른 다운로드, IPTV 재생, 저장공간 정리.",  # 40 chars
+        "full_desc": """Hubit!은 Android TV, Google TV, 스마트폰, 태블릿을 위한 올인원 Wi-Fi 파일 전송, 멀티스레드 다운로더, 파일 탐색기, IPTV 플레이어 및 저장공간 정리 앱입니다.
 
-케이블이나 USB, 복잡한 클라우드 연결 없이 동일한 Wi-Fi 네트워크에서 스마트폰이나 PC의 파일, APK, 동영상, 클립보드 링크를 TV로 즉시 전송할 수 있습니다.
+케이블, USB 메모리, 클라우드 로그인 없이 같은 Wi-Fi 네트워크의 휴대폰, PC, TV 간에 APK, 동영상, 음악, 문서, 텍스트를 빠르게 주고받으세요.
 
-주요 핵심 기능:
+주요 기능:
 
-1. THE BRIDGE – 로컬 파일 및 클립보드 고속 전송
-• 내장 웹 서버: 화면에 표시된 IP로 접속하거나 QR 코드를 스마트폰으로 스캔하여 즉시 파일 업로드.
-• 실시간 클립보드 동기화: 리모컨 입력 없이 스마트폰에서 긴 텍스트, 비밀번호, URL을 TV로 바로 전송.
-• 완벽한 보안: 모든 데이터는 가정 내 로컬 Wi-Fi 네트워크에서만 전송되어 안전합니다.
+1. THE BRIDGE – Wi-Fi 웹 대시보드 & 웹 리모컨
+• 브라우저 즉시 연결: 화면의 IP 주소를 열거나 QR 코드를 스캔해 TV 파일을 바로 업로드하고 관리하세요.
+• 검색, 미리보기 & 일괄 ZIP: 폴더 필터링, 브라우저 내 미디어 미리보기, 여러 파일 한 번에 ZIP 다운로드 지원.
+• 4자리 PIN 잠금: 로컬 브리지 접속을 PIN으로 보호하고 연속 오류 시 자동 잠금 적용.
+• 클립보드 & 웹 리모컨: 긴 URL이나 비밀번호를 전송하고 스마트폰에서 TV를 제어하세요.
 
-2. THE FETCHER – 멀티스레드 다운로더 & TV 브라우저
-• 멀티 연결 가속 다운로드: APK, 동영상, 대용량 파일을 빠른 속도로 다운로드.
-• TV 전용 웹 브라우저: 리모컨 조작에 최적화되었으며 광고 차단 기능 내장.
-• 미디어 스니퍼: 웹 서핑 중 다운로드 가능한 비디오 및 오디오 링크 자동 감지.
+2. 다운로드 & TV 웹 브라우저
+• 멀티스레드 다운로드: APK와 대용량 파일을 빠르게 저장하고 알림에서 일시정지/재개/취소 제어.
+• 리모컨 최적화 브라우저: 북마크, 방문 기록, 지속형 광고 차단 기능 제공.
+• 멀티 링크 스니퍼: 웹 탐색 중 다운로드 가능한 영상·음성 스트림을 자동 감지합니다.
 
-3. THE HUB – 통합 미디어 라이브러리 & TV 파일 탐색기
-• TV 파일 관리자: 그리드/리스트 뷰, 폴더 이동 및 외장 USB 메모리 지원.
-• 사이드로드 앱 실행기: TV 기본 홈 화면에 표시되지 않는 모바일 앱을 쉽게 찾아서 실행.
-• IPTV 플레이어: M3U/M3U8 재생목록을 지원하여 부드러운 하드웨어 가속 재생 제공.
+3. THE HUB – 파일, FTP/SMB, IPTV & 앱 관리
+• 파일 & 미디어 정리: 이름/크기/날짜 정렬, 새 폴더 생성, ZIP 공유, 오디오 재생 대기열 지원.
+• 로컬 FTP & SMB 공유: PC나 NAS 공유 폴더에 연결하고 원격 파일을 검색하세요.
+• IPTV 플레이어 & 편집기: M3U/M3U8 불러오기, 그룹 필터, 채널 추가/수정/내보내기, 홈 즐겨찾기 고정.
+• 사이드로드 앱 관리자: 기본 TV 홈에 보이지 않는 앱을 찾아 실행, 설치, 삭제할 수 있습니다.
 
-4. THE OPTIMIZER – 메모리 정리 및 용량 확보
-• 1-클릭 RAM 부스터: 백그라운드 프로세스를 정리하여 4K 영상 재생 시 버벅임을 줄입니다.
-• 딥 캐시 청소: 불필요한 시스템 및 앱 임시 파일을 정리하여 저장 공간 확보.
-• 설치 후 잔여 APK 삭제: 앱 설치 완료 후 불필요해진 설치 파일을 감지하여 삭제.
+4. 클리너 – 저장공간 분석 & RAM 정리
+• 대용량 파일 찾기: 용량을 많이 차지하는 파일과 남은 APK 설치 파일을 일괄 삭제하세요.
+• 캐시 & RAM 정리: 쾌적한 4K 재생을 위한 메모리 확보 및 예약 정리 지원.
 
-5. 자유로운 저장소 설정
-• 저장 위치 선택: 내부 저장소 또는 연결된 USB 드라이브 지정 가능.
-• 스마트 자동 분류: /APK, /Video, /Music 하위 폴더로 자동 분류 저장.
-
-Hubit!으로 Android TV를 더욱 편리하고 빠르게 관리하세요!"""
+5. 로컬 보안 & 21개 언어 지원
+• 광고·추적 SDK 없음: 모든 전송은 집 Wi-Fi 내부에서만 처리됩니다.
+• JSON 백업 & 21개 언어: 설정을 백업/복원하고 21개 언어로 전환하세요."""
     },
     {
-        "code": "zh",
+        "code": "zh-CN",
         "name": "Chinese (Simplified)",
-        "title": "Hubit: 电视文件传输与管理",  # 18 chars
-        "short_desc": "手机向电视极速传文件，多线程下载，应用管理与内存垃圾清理加速。",  # 35 chars
-        "full_desc": """Hubit! 是一款专为 Android TV 和 Google TV 量身打造的全能型文件传输、多线程下载、媒体管理与系统优化工具。
+        "title": "Hubit: 电视无线传输与文件管理",  # 17 chars
+        "short_desc": "Wi-Fi传文件到电视，多线程下载，看IPTV与清理大文件空间。",  # 33 chars
+        "full_desc": """Hubit! 是一款专为 Android TV、Google TV、手机与平板打造的一站式局域网传文件、多线程下载、文件管理、IPTV 播放与存储清理工具。
 
-无需数据线、U盘或第三方云盘，在同一局域网 Wi-Fi 下，即可轻松将手机或电脑上的文件、APK安装包、视频和剪贴板内容直接推送到电视上。
+无需数据线、U盘或云端账号，在同一 Wi-Fi 下即可在手机、电脑与电视之间传输 APK、视频、音乐、文档与剪贴板文本。
 
-主要功能亮点：
+核心功能：
 
-1. THE BRIDGE – 局域网极速快传与剪贴板同步
-• 内置Web服务：手机扫描屏幕上的二维码或浏览器打开IP地址，即可直接上传文件到电视。
-• 跨屏剪贴板：手机输入长网址、密码或文本一键同步到电视，彻底告别电视遥控器繁琐输入。
-• 隐私安全：所有传输均在家庭局域网内完成，无需上传任何云端服务器。
+1. THE BRIDGE – Wi-Fi 网页控制台与遥控器
+• 浏览器直连：手机或电脑打开屏幕 IP 或扫码，即可向电视上传并管理文件。
+• 搜索、预览与批量 ZIP：支持按名称筛选，浏览器直接预览音视频和图片，并可打包 ZIP 批量下载。
+• 4 位 PIN 码保护：为局域网传输启用 PIN 锁，多次输错自动临时锁定。
+• 跨屏剪贴板与网页遥控：手机发送长链接或密码，并在浏览器中遥控电视。
 
-2. THE FETCHER – 多线程高速下载器与TV浏览器
-• 多线程加速下载：多连接并发下载 APK、视频和大文件，跑满网络带宽。
-• TV定制浏览器：专为电视遥控器优化的操作体验，内置实用广告拦截功能。
-• 媒体嗅探抓取：浏览网页时自动检测可下载的音视频流。
+2. 下载器与电视浏览器
+• 多线程下载引擎：快速下载 APK 和大文件，支持在通知栏直接暂停、继续或取消。
+• 遥控器友好浏览器：支持书签、历史记录与持久化广告拦截开关。
+• 多链接嗅探：浏览网页时自动识别可下载的视频流与文件链接。
 
-3. THE HUB – 统一媒体库与电视文件管理器
-• TV文件浏览器：支持网格/列表视图切换，支持浏览移动U盘与外接存储设备。
-• 侧载应用提取器：一键查看并启动无法在电视原生主屏幕上显示的移动端应用。
-• IPTV直播播放：支持导入 M3U/M3U8 播放列表，基于硬件加速流畅播放。
+3. THE HUB – 文件、FTP/SMB、IPTV 与应用
+• 文件与媒体库：支持按名称/大小/日期排序、新建文件夹、ZIP 分享与音频播放队列。
+• 本地 FTP 与 SMB 共享：连接电脑或 NAS 共享目录，并支持远程文件搜索。
+• IPTV 播放与编辑：导入 M3U/M3U8 列表，按分组筛选，新增/编辑/导出频道并固定常用频道到首页。
+• 侧载应用管理：查看、启动、安装或卸载电视桌面未显示的应用。
 
-4. THE OPTIMIZER – 电视内存加速与垃圾清理
-• 一键释放RAM：快速清理后台闲置进程，保障4K高清视频流畅不卡顿。
-• 深度清理缓存：扫描并清除系统与应用缓存垃圾，释放宝贵存储空间。
-• 安装包残留清理：应用安装完成后，自动检测并删除冗余的 APK 安装包。
+4. 清理工具 – 磁盘分析与内存加速
+• 大文件查找与批量清理：直观查看空间占用，一键批量删除大文件与残留 APK 安装包。
+• 缓存与内存优化：释放内存保障 4K 流畅播放，支持按计划自动清理。
 
-5. 灵活的存储与系统配置
-• 自定义存储路径：自由切换内部存储或外接USB存储设备。
-• 智能文件夹归类：自动将下载文件归类整理至 /APK、/Video、/Music 等专属子目录。
-
-使用 Hubit! 让您的 Android TV 变得更加高效与流畅！"""
+5. 隐私安全与 21 种语言
+• 全程本地运行：所有传输均在家中 Wi-Fi 完成，无广告 SDK 或行为追踪。
+• JSON 备份与 21 种语言：支持导出/恢复配置，内置 21 种语言自由切换。"""
     },
     {
         "code": "ar",
         "name": "Arabic",
-        "title": "Hubit: نقل الملفات لتلفاز",  # 26 chars
-        "short_desc": "نقل الملفات من الهاتف إلى التلفاز، تنزيل الروابط وإدارة وتنظيف الذاكرة.",  # 73 chars
-        "full_desc": """تطبيق Hubit! هو الأداة الشاملة لنقل الملفات وإدارة التنزيلات وتصفح الوسائط وتحسين الأداء المصممة خصيصاً لأجهزة Android TV و Google TV.
+        "title": "Hubit: نقل ملفات التلفاز Wi-Fi",  # 28 chars
+        "short_desc": "أرسل الملفات للتلفاز عبر Wi-Fi، حمّل الروابط، شغّل IPTV ونظّف الذاكرة.",  # 75 chars
+        "full_desc": """Hubit! تطبيق متكامل لنقل الملفات عبر Wi-Fi، والتحميل متعدد المسارات، وإدارة الملفات، وتشغيل IPTV، وتنظيف المساحة لأجهزة Android TV وGoogle TV والهواتف والأجهزة اللوحية.
 
-انقل الملفات وحزم APK ومقاطع الفيديو والروابط من هاتفك أو حاسوبك مباشرة إلى التلفاز عبر شبكة Wi-Fi المحلية دون الحاجة إلى كابلات أو فلاشات USB.
+انقل ملفات APK والفيديو والموسيقى والمستندات والنصوص بين الهاتف والكمبيوتر والتلفاز عبر شبكة Wi-Fi المنزلية دون كابلات أو أقراص USB أو حسابات سحابية.
 
-الميزات الرئيسية:
+أبرز المزايا:
 
-1. THE BRIDGE – النقل المحلي ومزامنة الحافظة
-• خادم ويب مدمج: افتح عنوان IP الظاهر أو امسح رمز QR من هاتفك لرفع الملفات إلى التلفاز فوراً.
-• مزامنة الحافظة الفورية: أرسل النصوص وكلمات المرور والروابط الطويلة من هاتفك لتجنب الكتابة بجهاز التحكم.
-• خصوصية كاملة: تتم جميع العمليات داخل شبكتك المنزلية دون رفع أي بيانات إلى خوادم خارجية.
+1. THE BRIDGE – لوحة ويب محلية وجهاز تحكم
+• وصول فوري من المتصفح: افتح عنوان IP أو امسح رمز QR من هاتفك أو حاسوبك لرفع الملفات وتصفحها.
+• بحث ومعاينة وضغط ZIP: ابحث داخل المجلدات، وعاين الفيديو والصوت والصور في المتصفح، وحمّل ملفات متعددة كملف ZIP واحد.
+• حماية برمز PIN من 4 أرقام: اقفل الجلسة مع حظر مؤقت تلقائي بعد المحاولات الخاطئة.
+• الحافظة والتحكم عن بُعد: أرسل الروابط وكلمات المرور وتحكم بالتلفاز من متصفح الهاتف.
 
-2. THE FETCHER – مدير التنزيل والمتصفح
-• تنزيل متعدد المسارات: تسريع تنزيل ملفات APK والفيديوهات والمستندات.
-• متصفح مخصص للتلفاز: تصفح سهل بالريموت مع ميزة حظر الإعلانات المدمجة.
-• كاشف الوسائط: التقاط روابط الفيديو والصوت تلقائياً أثناء التصفح.
+2. التنزيلات ومتصفح التلفاز
+• محرك تحميل متعدد المسارات: سرّع تنزيل ملفات APK والملفات الكبيرة مع أزرار الإيقاف والاستئناف والإلغاء من الإشعارات.
+• متصفح مناسب للريموت: يدعم الإشارات المرجعية والسجل وحظر الإعلانات الدائم.
+• كاشف الروابط المتعددة: يلتقط روابط الفيديو والملفات القابلة للتنزيل تلقائياً أثناء التصفح.
 
-3. THE HUB – مكتبة الوسائط ومدير الملفات
-• متصفح ملفات التلفاز: عرض شبكي أو قائمة مع دعم كامل لمحركات الأقراص USB الخارجية.
-• مشغل التطبيقات الجانبية: تشغيل التطبيقات المحملة جانبياً والتي لا تظهر في الواجهة الرئيسية.
-• مشغل IPTV: تشغيل قوائم M3U/M3U8 بسلاسة مع دعم التسريع العتادي.
+3. THE HUB – الملفات وFTP/SMB وIPTV والتطبيقات
+• منظم الملفات والوسائط: فرز حسب الاسم أو الحجم أو التاريخ، وإنشاء مجلد جديد، ومشاركة ZIP، وقائمة تشغيل صوتية.
+• مشاركات الشبكة FTP وSMB: اتصل بمجلدات الحاسوب أو NAS وابحث عن الملفات عن بُعد.
+• مشغل ومحرر IPTV: استيراد قوائم M3U/M3U8، وتصفية المجموعات، وإضافة أو تعديل أو تصدير القنوات وتثبيت المفضلة بالرئيسية.
+• مدير التطبيقات الجانبية: اعثر على التطبيقات المخفية وشغّلها وثبّتها أو أزلها بسهولة.
 
-4. THE OPTIMIZER – تحسين الذاكرة والتنظيف
-• تسريع الرام بنقرة واحدة: تفريغ الذاكرة العشوائية لتشغيل فيديو 4K دون تقطيع.
-• تنظيف الكاش العميق: إزالة الملفات المؤقتة لتوفير مساحة التخزين.
-• حذف ملفات APK الزائدة: إزالة ملفات التثبيت تلقائياً بعد تثبيت التطبيقات.
+4. المنظف – محلل التخزين والذاكرة
+• مكتشف الملفات الكبيرة: اعرف ما يشغل المساحة واحذف الملفات الكبيرة أو ملفات APK المتبقية دفعة واحدة.
+• تنظيف الكاش والرام: حرّر الذاكرة لتشغيل 4K بسلاسة مع خيار التنظيف المجدول.
 
-استمتع بأفضل تجربة مع Hubit! على أجهزة التلفاز الذكية."""
+5. الخصوصية ودعم 21 لغة
+• معالجة محلية 100%: تبقى جميع الملفات داخل شبكة Wi-Fi الخاصة بك دون تتبع أو إعلانات.
+• نسخ احتياطي JSON و21 لغة: صدّر إعداداتك واستعدها وبدّل بين 21 لغة بسهولة."""
     },
     {
-        "code": "hi",
-        "name": "Hindi",
-        "title": "Hubit: TV फ़ाइल और वेब टूल",  # 27 chars
-        "short_desc": "फ़ोन से TV पर फ़ाइल भेजें, लिंक डाउनलोड करें और मेमोरी साफ़ करें।",  # 65 chars
-        "full_desc": """Hubit! Android TV और Google TV के लिए एक संपूर्ण फ़ाइल ट्रांसफर, डाउनलोड मैनेजर, मीडिया ऑर्गनाइज़र और मेमोरी क्लीनर टूल है।
+        "code": "hi-IN",
+        "name": "Hindi (India)",
+        "title": "Hubit: TV फ़ाइल और Wi-Fi ब्रिज",  # 29 chars
+        "short_desc": "Wi-Fi से TV पर फ़ाइल भेजें, लिंक डाउनलोड करें, IPTV चलाएं और स्पेस खाली करें।",  # 79 chars
+        "full_desc": """Hubit! Android TV, Google TV, फ़ोन और टैबलेट के लिए Wi-Fi फ़ाइल ट्रांसफ़र, मल्टी-थ्रेड डाउनलोडर, मीडिया हब, IPTV प्लेयर और स्टोरेज क्लीनर का ऑल-इन-वन ऐप है।
 
-अपने मोबाइल फ़ोन या कंप्यूटर से सीधे अपने टीवी पर Wi-Fi के माध्यम से फ़ाइलें, APK ऐप्स, वीडियो और क्लिपबोर्ड लिंक भेजें, बिना किसी केबल या USB ड्राइव के।
+अपने स्थानीय Wi-Fi पर फ़ोन, PC और TV के बीच APK, वीडियो, संगीत, दस्तावेज़ और टेक्स्ट भेजें—बिना केबल, USB ड्राइव या क्लाउड अकाउंट के।
 
-मुख्य विशेषताएं:
+मुख्य विशेषताएँ:
 
-1. THE BRIDGE – लोकल फ़ाइल और क्लिपबोर्ड ट्रांसफर
-• इन-बिल्ट वेब सर्वर: मोबाइल से QR कोड स्कैन करें या IP एड्रेस खोलकर तुरंत फ़ाइलें भेजें।
-• रियल-टाइम क्लिपबोर्ड: फ़ोन से बड़े पासवर्ड और लिंक सीधे टीवी पर भेजें, रिमोट से टाइप करने की ज़रूरत नहीं।
-• 100% सुरक्षित और लोकल: सभी फ़ाइलें केवल आपके होम नेटवर्क के अंदर ट्रांसफर होती हैं।
+1. THE BRIDGE – Wi-Fi डैशबोर्ड और वेब रिमोट
+• तुरंत ब्राउज़र एक्सेस: फ़ोन या PC से स्क्रीन का IP खोलें या QR कोड स्कैन करके TV फ़ाइलें अपलोड व ब्राउज़ करें।
+• सर्च, प्रीव्यू और बैच ZIP: फ़ोल्डर फ़िल्टर करें, ब्राउज़र में वीडियो/ऑडियो/फ़ोटो देखें और कई फ़ाइलें एक ZIP में डाउनलोड करें।
+• 4-अंकीय PIN सुरक्षा: स्थानीय एक्सेस को PIN से लॉक करें; गलत प्रयासों पर स्वतः अस्थायी लॉक लगता है।
+• क्लिपबोर्ड व वेब रिमोट: लंबे लिंक या पासवर्ड भेजें और फ़ोन ब्राउज़र से TV नियंत्रित करें।
 
-2. THE FETCHER – मल्टी-थ्रेड डाउनलोडर और टीवी ब्राउज़र
-• सुपरफ़ास्ट डाउनलोड: कई कनेक्शन थ्रेड्स के साथ APK और वीडियो तेज़ी से डाउनलोड करें।
-• टीवी वेब ब्राउज़र: रिमोट-फ्रेंडली ब्राउज़िंग और विज्ञापन ब्लॉकर की सुविधा।
-• मीडिया स्निफ़र: ब्राउज़ करते समय डाउनलोड करने योग्य वीडियो लिंक का स्वतः पता लगाएं।
+2. डाउनलोड और TV वेब ब्राउज़र
+• मल्टी-थ्रेड डाउनलोडर: APK और बड़ी फ़ाइलें तेज़ी से डाउनलोड करें—नोटिफ़िकेशन से रोकें, फिर चलाएं या रद्द करें।
+• रिमोट-अनुकूल ब्राउज़र: बुकमार्क, हिस्ट्री और स्थायी विज्ञापन-ब्लॉक स्विच के साथ आसान ब्राउज़िंग।
+• मल्टी-लिंक मीडिया स्निफ़र: ब्राउज़ करते समय डाउनलोड योग्य स्ट्रीम और लिंक स्वतः पहचानता है।
 
-3. THE HUB – फ़ाइल मैनेजर और मीडिया लाइब्रेरी
-• टीवी फ़ाइल एक्सप्लोरर: ग्रिड और लिस्ट व्यू के साथ USB स्टोरेज का पूरा सपोर्ट।
-• साइडलोडेड ऐप लॉन्चर: टीवी स्क्रीन पर छिपे हुए मोबाइल ऐप्स को आसानी से खोलें।
-• IPTV प्लेयर: M3U प्लेलिस्ट चलाएं बेहतरीन वीडियो क्वालिटी के साथ।
+3. THE HUB – फ़ाइलें, FTP/SMB, IPTV और ऐप्स
+• फ़ाइल व मीडिया मैनेजर: नाम/आकार/तारीख से क्रम, नया फ़ोल्डर, ZIP शेयर और ऑडियो प्लेयर कतार।
+• लोकल FTP और SMB शेयर: PC या NAS फ़ोल्डर से जुड़ें और रिमोट फ़ाइलें खोजें।
+• IPTV प्लेयर व एडिटर: M3U/M3U8 सूचियाँ आयात करें, ग्रुप फ़िल्टर करें, चैनल जोड़ें/संपादित/निर्यात करें और पसंदीदा होम पर पिन करें।
+• साइडलोड ऐप मैनेजर: TV लॉन्चर में छिपे ऐप्स खोजें, चलाएं, इंस्टॉल करें या हटाएं।
 
-4. THE OPTIMIZER – रैम बूस्टर और स्टोरेज क्लीनर
-• 1-क्लिक रैम बूस्ट: बैकग्राउंड ऐप्स साफ़ करें ताकि 4K वीडियो बिना रुकावट चले।
-• डीप कैशे क्लीनर: गैर-ज़रूरी फ़ाइलें हटाकर टीवी की स्टोरेज खाली करें।
-• APK क्लीनअप: ऐप इंस्टॉल होने के बाद बची हुई APK फ़ाइलों को हटाएं।
+4. क्लीनर – स्टोरेज विश्लेषक और RAM बूस्ट
+• बड़ी फ़ाइल खोजक: स्पेस खपत देखें और बड़ी फ़ाइलें या पुराने APK एक साथ साफ़ करें।
+• कैश व RAM बूस्ट: 4K वीडियो सुचारु चलाने के लिए मेमोरी खाली करें, शेड्यूल क्लीनअप विकल्प के साथ।
 
-Hubit! के साथ अपने Android TV को बनाएं और भी तेज़ और आसान।"""
+5. निजी और 21 भाषाओं में उपलब्ध
+• 100% लोकल: बिना ट्रैकिंग या विज्ञापन SDK के आपका डेटा घर के Wi-Fi में रहता है।
+• JSON बैकअप और 21 भाषाएँ: सेटिंग्स निर्यात/पुनर्स्थापित करें और 21 भाषाओं में उपयोग करें।"""
     },
     {
         "code": "id",
         "name": "Indonesian",
-        "title": "Hubit: File & Web Bridge TV",  # 27 chars
-        "short_desc": "Transfer file dari HP ke TV, unduh link, kelola aplikasi & optimalkan TV.",  # 74 chars
-        "full_desc": """Hubit! adalah aplikasi utilitas lengkap untuk transfer file, pengelola unduhan, penjelajah media, dan pengoptimal sistem pada Android TV dan Google TV.
+        "title": "Hubit: File & Jembatan TV",  # 25 chars
+        "short_desc": "Kirim file ke TV via Wi-Fi, unduh tautan, putar IPTV, bersihkan memori.",  # 75 chars
+        "full_desc": """Hubit! adalah utilitas lengkap untuk transfer file Wi-Fi, pengunduh multi-thread, pengelola file, pemutar IPTV, dan pembersih penyimpanan di Android TV, Google TV, ponsel, dan tablet.
 
-Kirim file, aplikasi APK, video, dan tautan teks langsung dari HP atau komputer ke layar TV melalui jaringan Wi-Fi lokal tanpa kabel atau flashdisk.
+Kirim APK, video, musik, dokumen, dan teks antara ponsel, PC, dan TV lewat Wi-Fi lokal—tanpa kabel, flashdisk, atau akun cloud.
 
 FITUR UTAMA:
 
-1. THE BRIDGE – TRANSFER FILE LOKAL & PAPAN KLIP
-• Web Server Terintegrasi: Buka alamat IP atau pindai kode QR dari ponsel untuk mengirim file secara instan.
-• Sinkronisasi Papan Klip: Kirim teks panjang, kata sandi, dan URL dari HP ke TV tanpa repot mengetik dengan remote.
-• 100% Privat: Semua transfer data berlangsung hanya di jaringan Wi-Fi lokal Anda.
+1. THE BRIDGE – DASBOR WI-FI & REMOTE WEB
+• Akses Browser Instan: Buka alamat IP atau pindai QR dari ponsel/PC untuk unggah dan kelola file TV.
+• Cari, Pratinjau & ZIP Massal: Saring folder, pratinjau video/audio/foto di browser, dan unduh banyak file sekaligus sebagai ZIP.
+• Kunci PIN 4 Digit: Lindungi akses lokal dengan PIN serta penguncian otomatis jika salah berulang kali.
+• Papan Klip & Remote Web: Kirim tautan atau kata sandi panjang dan kendalikan TV langsung dari ponsel.
 
-2. THE FETCHER – PENGUNDUH MULTI-THREAD & BROWSER TV
-• Unduhan Cepat: Tingkatkan kecepatan unduh untuk file APK, video, dan dokumen.
-• Browser Web TV: Jelajahi web dengan remote TV dilengkapi pemblokir iklan bawaan.
-• Pelacak Media Pintar: Mendeteksi aliran video dan audio yang dapat diunduh secara otomatis.
+2. UNDUHAN & BROWSER WEB TV
+• Pengunduh Multi-Thread: Percepat unduhan APK dan file besar dengan kontrol jeda, lanjutkan, dan batal di notifikasi.
+• Browser Ramah Remote: Lengkap dengan markah, riwayat, dan pemblokir iklan persisten.
+• Pelacak Multi-Tautan: Mendeteksi aliran media dan tautan unduhan secara otomatis saat menjelajah.
 
-3. THE HUB – PENGELOLA FILE & APLIKASI TERSEMBUNYI
-• Penjelajah File TV: Tampilan kisi/daftar dengan dukungan membaca penyimpanan USB flashdisk.
-• Peluncur Aplikasi Sideload: Buka aplikasi seluler yang tersembunyi di layar utama Android TV.
-• Pemutar IPTV: Muat daftar putar M3U/M3U8 dengan pemutaran lancar didukung akselerasi perangkat keras.
+3. THE HUB – FILE, FTP/SMB, IPTV & APLIKASI
+• Pengatur File & Media: Urutkan menurut nama/ukuran/tanggal, Buat Folder, bagikan ZIP, dan antrean audio.
+• Berbagi Jaringan FTP & SMB: Hubungkan folder PC atau NAS lokal dan cari file jarak jauh dengan cepat.
+• Pemutar & Editor IPTV: Impor daftar M3U/M3U8, saring grup, tambah/ubah/ekspor saluran, dan sematkan favorit ke Beranda.
+• Pengelola Aplikasi Sideload: Temukan, buka, pasang, dan hapus aplikasi yang tersembunyi di layar utama TV.
 
-4. THE OPTIMIZER – PEMBERSIH MEMORI & PENINGKAT RAM
-• 1-Klik Pembersih RAM: Bersihkan proses latar belakang agar streaming 4K lancar tanpa patah-patah.
-• Pembersih Cache: Hapus file sampah dan data sementara untuk menghemat ruang penyimpanan.
-• Hapus Sisa APK: Hapus file installer APK secara otomatis setelah instalasi selesai.
+4. PEMBERSIH – ANALISIS PENYIMPANAN & RAM
+• Pencari File Besar: Pantau pemakaian ruang dan hapus massal file berukuran besar atau sisa penginstal APK.
+• Pembersih Cache & RAM: Bebaskan memori untuk pemutaran 4K yang lancar, dengan opsi jadwal otomatis.
 
-5. PENGATURAN PENYIMPANAN FLEKSIBEL
-• Pilih Lokasi: Simpan ke penyimpanan internal atau harddisk/USB eksternal.
-• Kategori Otomatis: Rapikan file ke subfolder /APK, /Video, dan /Musik.
-
-Jadikan Android TV Anda lebih bertenaga dengan Hubit!"""
+5. PRIVAT & TERSEDIA DALAM 21 BAHASA
+• 100% Lokal: Semua transfer tetap di Wi-Fi rumah tanpa SDK iklan atau pelacakan.
+• Cadangan JSON & 21 Bahasa: Ekspor/pulihkan pengaturan dan beralih di antara 21 bahasa dengan mudah."""
     },
     {
         "code": "th",
         "name": "Thai",
-        "title": "Hubit: จัดการไฟล์และเว็บ TV",  # 28 chars
-        "short_desc": "ส่งไฟล์จากมือถือเข้าทีวี โหลดลิงก์เร็ว จัดการแอป และล้างขยะในเครื่อง",  # 70 chars
-        "full_desc": """Hubit! คือเครื่องมือจัดการไฟล์แบบครบวงจรสำหรับ Android TV และ Google TV เพื่อการส่งไฟล์ ดาวน์โหลดความเร็วสูง จัดการสื่อ และเพิ่มประสิทธิภาพของทีวี
+        "title": "Hubit: ส่งไฟล์ TV และเว็บ",  # 26 chars
+        "short_desc": "ส่งไฟล์เข้าทีวีผ่าน Wi-Fi โหลดลิงก์ ดู IPTV และล้างพื้นที่จัดเก็บ",  # 68 chars
+        "full_desc": """Hubit! คือเครื่องมือครบวงจรสำหรับส่งไฟล์ผ่าน Wi-Fi ดาวน์โหลดหลายเธรด จัดการไฟล์ เล่น IPTV และล้างพื้นที่บน Android TV, Google TV, มือถือ และแท็บเล็ต
 
-โอนถ่ายไฟล์ แอป APK วิดีโอ และข้อความจากมือถือหรือคอมพิวเตอร์เข้าสู่สมาร์ททีวีได้โดยตรงผ่านเครือข่าย Wi-Fi เดียวกัน โดยไม่ต้องใช้สายเคเบิลหรือแฟลชไดรฟ์
+ส่งไฟล์ APK วิดีโอ เพลง เอกสาร และข้อความระหว่างมือถือ คอมพิวเตอร์ และทีวีผ่าน Wi-Fi ในบ้าน—ไม่ต้องใช้สาย USB หรือบัญชีคลาวด์
 
-คุณสมบัติเด่น:
+ฟีเจอร์หลัก:
 
-1. THE BRIDGE – ส่งไฟล์และข้อความผ่าน Wi-Fi ท้องถิ่น
-• เว็บเซิร์ฟเวอร์ในตัว: สแกน QR Code หรือเปิด IP ผ่านมือถือเพื่อส่งไฟล์เข้าทีวีได้ทันที
-• ซิงค์คลิปบอร์ดแบบเรียลไทม์: ส่งลิงก์ ข้อความ และรหัสผ่านจากมือถือเข้าทีวีได้ง่ายๆ ไม่ต้องพิมพ์ด้วยรีโมต
-• ปลอดภัยสูงสุด: ทำงานภายในเครือข่าย Wi-Fi ในบ้านเท่านั้น ไม่มีการส่งข้อมูลออกนอกเครื่อง
+1. THE BRIDGE – แดชบอร์ด Wi-Fi และรีโมตเว็บ
+• เชื่อมต่อผ่านเบราว์เซอร์ทันที: เปิด IP หรือสแกน QR จากมือถือ/PC เพื่ออัปโหลดและจัดการไฟล์บนทีวี
+• ค้นหา ดูตัวอย่าง และโหลด ZIP: กรองโฟลเดอร์ ดูตัวอย่างสื่อในเบราว์เซอร์ และดาวน์โหลดหลายไฟล์เป็น ZIP เดียว
+• ล็อกด้วย PIN 4 หลัก: ป้องกันการเข้าถึงในเครือข่ายพร้อมล็อกชั่วคราวอัตโนมัติเมื่อใส่ผิดหลายครั้ง
+• คลิปบอร์ดและรีโมตเว็บ: ส่งลิงก์หรือรหัสผ่านยาวๆ และควบคุมทีวีจากเบราว์เซอร์มือถือ
 
-2. THE FETCHER – ตัวช่วยดาวน์โหลดมัลติเธรดและเว็บเบราว์เซอร์
-• ดาวน์โหลดเร่งความเร็ว: รองรับการดาวน์โหลดไฟล์ APK และวิดีโอหลายการเชื่อมต่อพร้อมกัน
-• เว็บเบราว์เซอร์สำหรับทีวี: ควบคุมง่ายด้วยรีโมต พร้อมระบบบล็อกโฆษณาในตัว
-• ตรวจจับไฟล์มีเดีย: ตรวจจับลิงก์วิดีโอและเสียงที่สามารถดาวน์โหลดได้อัตโนมัติ
+2. ตัวดาวน์โหลดและเว็บเบราว์เซอร์สำหรับทีวี
+• ดาวน์โหลดหลายเธรด: เร่งความเร็วไฟล์ APK และไฟล์ใหญ่ พร้อมปุ่มหยุดชั่วคราว/ทำต่อ/ยกเลิกในการแจ้งเตือน
+• เบราว์เซอร์รองรับรีโมต: มีบุ๊กมาร์ก ประวัติ และการบล็อกโฆษณาแบบบันทึกค่าไว้
+• ตรวจจับหลายลิงก์สื่อ: ค้นหาสตรีมวิดีโอและลิงก์ดาวน์โหลดอัตโนมัติขณะท่องเว็บ
 
-3. THE HUB – จัดการไฟล์และแอปที่ซ่อนอยู่
-• ตัวจัดการไฟล์บนทีวี: ดูไฟล์แบบตารางหรือรายการ รองรับการเชื่อมต่อแฟลชไดรฟ์ USB
-• ตัวเปิดแอป Sideload: ค้นหาและเปิดแอปมือถือที่ติดตั้งไว้แต่ไม่แสดงบนหน้าจอหลักของทีวี
-• เครื่องเล่น IPTV: รองรับเพลย์ลิสต์ M3U/M3U8 เล่นวิดีโอได้อย่างลื่นไหล
+3. THE HUB – ไฟล์, FTP/SMB, IPTV และแอป
+• จัดการไฟล์และสื่อ: เรียงตามชื่อ/ขนาด/วันที่ สร้างโฟลเดอร์ แชร์ ZIP และคิวเล่นเพลง
+• แชร์เครือข่าย FTP และ SMB: เชื่อมต่อโฟลเดอร์ PC หรือ NAS และค้นหาไฟล์ระยะไกลได้สะดวก
+• เล่นและแก้ไข IPTV: นำเข้า M3U/M3U8 กรองตามกลุ่ม เพิ่ม/แก้ไข/ส่งออกช่อง และปักหมุดช่องโปรดไว้หน้าแรก
+• จัดการแอป Sideload: ค้นหา เปิด ติดตั้ง และถอนการติดตั้งแอปที่ซ่อนจากหน้าหลักทีวี
 
-4. THE OPTIMIZER – ล้างขยะและเพิ่มความเร็วแรม
-• บูสต์แรมในคลิกเดียว: ปิดแอปเบื้องหลังเพื่อการดูวิดีโอ 4K ที่ลื่นไหลไม่สะดุด
-• ล้างแคชระบบ: ลบไฟล์ขยะและไฟล์ชั่วคราวเพื่อเพิ่มพื้นที่ว่างในทีวี
-• ลบไฟล์ APK ตกค้าง: ตรวจจับและลบไฟล์ติดตั้ง APK หลังจากติดตั้งเสร็จสิ้น
+4. ตัวล้างเครื่อง – วิเคราะห์พื้นที่และเพิ่ม RAM
+• ค้นหาไฟล์ขนาดใหญ่: ตรวจสอบพื้นที่ที่ใช้และลบไฟล์ใหญ่หรือไฟล์ APK ค้างสต็อกเป็นชุด
+• ล้างแคชและเพิ่ม RAM: คืนหน่วยความจำเพื่อการรับชม 4K ที่ลื่นไหล พร้อมตั้งเวลาล้างอัตโนมัติ
 
-เพิ่มความสะดวกสบายในการใช้งาน Android TV ด้วย Hubit!"""
+5. เป็นส่วนตัวและรองรับ 21 ภาษา
+• ทำงานในเครื่อง 100%: ข้อมูลอยู่ใน Wi-Fi บ้านคุณ ไม่มี SDK โฆษณาหรือการติดตาม
+• สำรองข้อมูล JSON และ 21 ภาษา: ส่งออก/กู้คืนการตั้งค่าและสลับได้ 21 ภาษา"""
     },
     {
-        "code": "tr",
-        "name": "Turkish",
-        "title": "Hubit: TV Dosya ve Web Araç",  # 28 chars
-        "short_desc": "Telefondan TV'ye dosya aktarın, bağlantı indirin ve Android TV'yi hızlandırın.",  # 78 chars
-        "full_desc": """Hubit!, Android TV ve Google TV cihazları için tasarlanmış hepsi bir arada dosya aktarımı, indirme yöneticisi, medya düzenleyici ve sistem temizleyicisidir.
+        "code": "tr-TR",
+        "name": "Turkish (Turkey)",
+        "title": "Hubit: TV Dosya ve Wi-Fi Köprü",  # 29 chars
+        "short_desc": "Wi-Fi ile TV'ye dosya gönderin, bağlantı indirin, IPTV izleyin ve temizleyin.",  # 79 chars
+        "full_desc": """Hubit!; Android TV, Google TV, telefon ve tabletler için Wi-Fi dosya aktarımı, çoklu bağlantılı indirici, dosya yöneticisi, IPTV oynatıcı ve depolama temizleyicisini bir araya getirir.
 
-Kablo veya USB belleğe gerek duymadan telefonunuzdan veya bilgisayarınızdan televizyonunuza aynı yerel Wi-Fi ağı üzerinden dosya, APK, video ve metin aktarın.
+Ev Wi-Fi ağınız üzerinden telefon, bilgisayar ve TV arasında APK, video, müzik, belge ve pano metinlerini kablo, USB bellek veya bulut hesabı olmadan paylaşın.
 
 ÖNE ÇIKAN ÖZELLİKLER:
 
-1. THE BRIDGE – YEREL DOSYA VE PANO AKTARIMI
-• Entegre Web Sunucusu: Ekranda gösterilen IP adresini açarak veya QR kodunu telefonunuzla tarayarak televizyona anında dosya yükleyin.
-• Gerçek Zamanlı Pano Eşitleme: Kumandayla yazma zahmetine girmeden telefonunuzdan uzun şifreleri ve bağlantıları TV'ye gönderin.
-• %100 Güvenli ve Yerel: Tüm aktarımlar sadece evinizdeki Wi-Fi ağı içinde gerçekleşir.
+1. THE BRIDGE – WI-FI WEB PANELİ VE KUMANDA
+• Anında Tarayıcı Erişimi: Telefon veya PC'den IP adresini açın ya da QR kodu tarayıp TV dosyalarını yönetin.
+• Arama, Önizleme ve Toplu ZIP: Klasörleri filtreleyin, medya dosyalarını tarayıcıda önizleyin ve çoklu ZIP indirin.
+• 4 Haneli PIN Koruması: Yerel erişimi PIN ile kilitleyin; art arda hatalı girişte otomatik geçici kilitleme devreye girer.
+• Pano ve Web Kumanda: Uzun bağlantı veya parolaları gönderin ve TV oynatımını telefon tarayıcısından yönetin.
 
-2. THE FETCHER – ÇOK KANALLI İNDİRİCİ VE TV TARAYICISI
-• Hızlı İndirme Motoru: APK, video ve arşiv dosyalarını çoklu bağlantı ile hızla indirin.
-• TV Uyumlu Web Tarayıcısı: Dahili reklam engelleyici ile kumandayla rahat web gezintisi.
-• Medya Yakalayıcı: Gezinirken indirilebilir video ve ses akışlarını otomatik olarak algılar.
+2. İNDİRİCİ VE TV WEB TARAYICISI
+• Çoklu Bağlantılı İndirme: Bildirim panelinden Duraklat, Sürdür ve İptal kontrolleriyle APK ve büyük dosyaları hızlandırın.
+• Kumanda Uyumlu Tarayıcı: Yer imleri, geçmiş ve kalıcı reklam engelleme anahtarı sunar.
+• Çoklu Medya Yakalayıcı: Gezinirken indirilebilir medya akışlarını ve bağlantıları otomatik algılar.
 
-3. THE HUB – MEDYA KÜTÜPHANESİ VE DOSYA YÖNETİCİSİ
-• TV Dosya Gezgini: Izgara/liste görünümü ve harici USB bellek desteği.
-• Sideload Uygulama Başlatıcı: TV ana ekranında görünmeyen mobil uygulamaları kolayca açın.
-• IPTV Oynatıcı: M3U/M3U8 çalma listelerini donanım hızlandırmalı olarak sorunsuzca oynatın.
+3. THE HUB – DOSYALAR, FTP/SMB, IPTV VE UYGULAMALAR
+• Dosya ve Medya Yöneticisi: Ad/boyut/tarih sıralama, Yeni Klasör, ZIP paylaşımı ve ses çalma kuyruğu.
+• Yerel FTP ve SMB Paylaşımları: PC veya NAS klasörlerine bağlanın ve uzak dosyalarda arama yapın.
+• IPTV Oynatıcı ve Düzenleyici: M3U/M3U8 içe aktarın, grup filtreleyin, kanal ekleyin/düzenleyin/dışa aktarın ve Ana Sayfaya sabitleyin.
+• Sideload Uygulama Yöneticisi: TV ana ekranında görünmeyen uygulamaları bulun, açın, kurun veya kaldırın.
 
-4. THE OPTIMIZER – RAM BOOSTER VE HAFIZA TEMİZLİĞİ
-• Tek Tıkla RAM Hızlandırma: 4K video oynatımında takılmaları önlemek için arka plan işlemlerini sonlandırın.
-• Derin Önbellek Temizliği: Depolama alanını boşaltmak için geçici sistem çöplerini silin.
-• APK Kalıntı Temizliği: Uygulamalar kurulduktan sonra gereks свойстваsız kalan APK dosyalarını temizleyin.
+4. TEMİZLEYİCİ – DİSK ANALİZİ VE RAM ARTIRMA
+• Büyük Dosya Bulucu: Depolama kullanımını inceleyin ve büyük dosyaları veya artık APK kurulumlarını topluca silin.
+• Önbellek ve RAM Temizliği: Akıcı 4K oynatım için belleği boşaltın, dilerseniz zamanlı temizlik kurun.
 
-Android TV deneyiminizi Hubit! ile bir üst seviyeye taşıyın!"""
+5. GİZLİLİK VE 21 DİL DESTEĞİ
+• %100 Yerel: Reklam SDK'sı veya izleme yok; aktarımlar yalnızca ev Wi-Fi ağınızda gerçekleşir.
+• JSON Yedekleme ve 21 Dil: Ayarlarınızı dışa/içe aktarın ve 21 dil arasında geçiş yapın."""
     },
     {
-        "code": "pl",
-        "name": "Polish",
-        "title": "Hubit: Pliki i Web na TV",  # 24 chars
-        "short_desc": "Przesyłaj pliki z telefonu na TV, pobieraj linki i optymalizuj Android TV.",  # 75 chars
-        "full_desc": """Hubit! to wszechstronny zestaw narzędzi do przesyłania plików, zarządzania pobieraniem, przeglądania multimediów i optymalizacji pamięci dla Android TV oraz Google TV.
+        "code": "pl-PL",
+        "name": "Polish (Poland)",
+        "title": "Hubit: Pliki TV i Most Wi-Fi",  # 28 chars
+        "short_desc": "Przesyłaj pliki na TV przez Wi-Fi, pobieraj, odtwarzaj IPTV i czyść pamięć.",  # 79 chars
+        "full_desc": """Hubit! to wszechstronne narzędzie do przesyłania plików przez Wi-Fi, wielowątkowego pobierania, porządkowania multimediów, odtwarzania IPTV i czyszczenia pamięci dla Android TV, Google TV, telefonów i tabletów.
 
-Przesyłaj pliki, aplikacje APK, filmy i teksty ze schowka bezpośrednio ze smartfona lub komputera na telewizor przez lokalną sieć Wi-Fi bez użycia kabli czy pendrive'ów.
+Przesyłaj APK, wideo, muzykę, dokumenty i tekst ze schowka między telefonem, komputerem a telewizorem w lokalnej sieci Wi-Fi — bez kabli, pendrive'ów i kont w chmurze.
 
-GŁÓWNE FUNKCJE:
+NAJWAŻNIEJSZE FUNKCJE:
 
-1. THE BRIDGE – LOKALNE PRZESYŁANIE PLIKÓW I SCHOWKA
-• Wbudowany Serwer Web: Otwórz adres IP lub zeskanuj kod QR telefonem, aby błyskawicznie przesyłać pliki na TV.
-• Schowek w Czasie Rzeczywistym: Wysyłaj długie teksty, hasła i linki z telefonu bez żmudnego wpisywania pilotem.
-• Pełna Prywatność: Wszystkie dane pozostają wyłącznie w Twojej lokalnej sieci domowej.
+1. THE BRIDGE – PANEL WWW WI-FI I PILOT
+• Szybki dostęp z przeglądarki: Otwórz adres IP lub zeskanuj kod QR telefonem, aby wysyłać i przeglądać pliki TV.
+• Szukanie, podgląd i ZIP: Filtruj foldery, przeglądaj multimedia w przeglądarce i pobieraj wiele plików w jednym ZIP.
+• Ochrona 4-cyfrowym PIN-em: Zabezpiecz dostęp lokalny kodem PIN z automatyczną blokadą po błędnych próbach.
+• Schowek i pilot webowy: Wysyłaj długie linki lub hasła i steruj odtwarzaniem z telefonu.
 
-2. THE FETCHER – WIELOWĄTKOWY MENEDŻER POBIERANIA I PRZEGLĄDARKA
-• Przyspieszone Pobieranie: Pobieraj pliki APK, filmy i dokumenty wieloma połączeniami naraz.
-• Przeglądarka Web dla TV: Wygodne sterowanie pilotem i wbudowane blokowanie reklam.
-• Wykrywanie Multimediów: Automatyczne przechwytywanie linków wideo i audio podczas surfowania.
+2. MENEDŻER POBIERANIA I PRZEGLĄDARKA TV
+• Pobieranie wielowątkowe: Szybkie pobieranie APK i dużych plików z akcjami Wstrzymaj, Wznów i Anuluj w powiadomieniu.
+• Przeglądarka pod pilota: Zakładki, historia oraz trwały przełącznik blokowania reklam.
+• Wykrywanie wielu linków: Automatycznie przechwytuje strumienie audio/wideo podczas przeglądania stron.
 
-3. THE HUB – BIBLIOTEKA PLIKÓW I APLIKACJE SIDELOAD
-• Menedżer Plików TV: Widok siatki i listy, obsługa pamięci zewnętrznych USB.
-• Starter Ukrytych Aplikacji: Uruchamiaj aplikacje mobilne niewidoczne na ekranie głównym TV.
-• Odtwarzacz IPTV: Odtwarzaj listy M3U/M3U8 z płynnym przyspieszeniem sprzętowym.
+3. THE HUB – PLIKI, FTP/SMB, IPTV I APLIKACJE
+• Eksplorator plików i mediów: Sortowanie po nazwie/rozmiarze/dacie, Nowy folder, udostępnianie ZIP i kolejka audio.
+• Udziały sieciowe FTP i SMB: Łącz się z folderami PC lub NAS i przeszukuj zdalne pliki.
+• Odtwarzacz i edytor IPTV: Importuj listy M3U/M3U8, filtruj grupy, dodawaj/edytuj/eksportuj kanały i przypinaj ulubione na Start.
+• Menedżer aplikacji sideload: Odnajduj, uruchamiaj, instaluj i odinstalowuj aplikacje ukryte na ekranie TV.
 
-4. THE OPTIMIZER – CZYSZCZENIE PAMIĘCI I RAM BOOSTER
-• 1-Klik RAM Booster: Zwalniaj pamięć operacyjną, aby zapewnić płynne odtwarzanie 4K.
-• Głębokie Czyszczenie Cache: Usuwaj tymczasowe pliki systemowe i odzyskuj miejsce na dysku.
-• Usuwanie Resztek APK: Automatycznie usuwaj instalatory APK po zainstalowaniu aplikacji.
+4. CZYSZCZENIE – ANALIZATOR DYSKU I RAM
+• Wyszukiwarka dużych plików: Sprawdzaj zajętość pamięci i usuwaj zbiorczo duże pliki lub zbędne instalatory APK.
+• Pamięć podręczna i RAM: Zwalniaj pamięć dla płynnego 4K, także według harmonogramu.
 
-Hubit! to niezbędne narzędzie dla Twojego Android TV!"""
+5. PRYWATNOŚĆ I 21 JĘZYKÓW
+• 100% lokalnie: Bez SDK reklamowych i śledzenia — wszystko zostaje w domowym Wi-Fi.
+• Kopia JSON i 21 języków: Eksportuj/przywracaj ustawienia i wybieraj spośród 21 języków."""
     },
     {
-        "code": "nl",
-        "name": "Dutch",
-        "title": "Hubit: TV Bestanden & Web",  # 25 chars
-        "short_desc": "Bestanden versturen naar TV, links downloaden en je Android TV versnellen.",  # 76 chars
-        "full_desc": """Hubit! is het complete alles-in-één hulpprogramma voor bestandsoverdracht, downloadbeheer, mediabediening en systeemprestaties op Android TV en Google TV.
+        "code": "nl-NL",
+        "name": "Dutch (Netherlands)",
+        "title": "Hubit: TV Bestanden & Wi-Fi",  # 27 chars
+        "short_desc": "Stuur bestanden via wifi naar tv, download links, kijk IPTV en ruim op.",  # 75 chars
+        "full_desc": """Hubit! is het alles-in-één hulpmiddel voor wifi-bestandsoverdracht, snelle downloads, bestandsbeheer, IPTV en opslagreiniging op Android TV, Google TV, telefoons en tablets.
 
-Verstuur bestanden, APK-apps, video's en klembordinhoud vanaf je telefoon of pc rechtstreeks naar je tv via je lokale wifi-netwerk, zonder kabels of usb-sticks.
+Verstuur APK's, video's, muziek, documenten en tekst tussen telefoon, pc en tv via je lokale wifinetwerk — zonder kabels, usb-sticks of cloudaccounts.
 
 BELANGRIJKSTE FUNCTIES:
 
-1. THE BRIDGE – LOKALE BESTANDSOVERDRACHT & KLEMBORD
-• Ingebouwde Webserver: Open het IP-adres of scan de QR-code met je smartphone om direct bestanden naar je tv te uploaden.
-• Universeel Klembord: Stuur lange teksten, wachtwoorden en webkoppelingen naar je tv zonder gedoe met de afstandsbediening.
-• 100% Veilig & Lokaal: Alle overdrachten blijven strikt binnen je eigen thuisnetwerk.
+1. THE BRIDGE – WIFI-DASHBOARD & WEB-AFSTANDSBEDIENING
+• Directe browsertoegang: Open het IP-adres of scan de QR-code op je telefoon om tv-bestanden te uploaden en beheren.
+• Zoeken, voorvertoning & batch-ZIP: Filter mappen, bekijk media in de browser en download meerdere bestanden als één ZIP.
+• 4-cijferige pincode: Beveilig lokale toegang met een pincode en automatische vergrendeling na foute pogingen.
+• Klembord & webremote: Stuur lange links of wachtwoorden en bedien je tv vanuit de telefoonbrowser.
 
-2. THE FETCHER – SNELLE DOWNLOADMANAGER & TV-BROWSER
-• Multi-Thread Downloads: Verhoog de downloadsnelheid van APK's, video's en documenten.
-• TV-Webbrowser: Eenvoudig browsen met je afstandsbediening inclusief ingebouwde advertentieblokkering.
-• Slimme Mediasniffer: Herkent automatisch downloadbare videostreams tijdens het browsen.
+2. DOWNLOADS & TV-WEBBROWSER
+• Multi-thread downloads: Versnel APK's en grote bestanden met Pauzeren, Hervatten en Annuleren in de melding.
+• Browser voor afstandsbediening: Bladwijzers, geschiedenis en een blijvende advertentieblokkering.
+• Multi-link mediasniffer: Herkent automatisch downloadbare videostreams en links tijdens het surfen.
 
-3. THE HUB – MEDIABIBLIOTHEEK & TV-BESTANDSBEHEER
-• TV-Bestandsbrowser: Raster- en lijstweergave met volledige ondersteuning voor usb-drives.
-• Sideloaded App Launcher: Open mobiele apps die niet op het standaardscherm van Android TV verschijnen.
-• IPTV-Speler: Speel M3U/M3U8-afspeellijsten soepel af met hardwareversnelling.
+3. THE HUB – BESTANDEN, FTP/SMB, IPTV & APPS
+• Bestands- en mediabeheer: Sorteren op naam/grootte/datum, Nieuwe map, ZIP delen en audio-wachtrij.
+• Lokale FTP- & SMB-shares: Verbind met pc- of NAS-mappen en doorzoek externe bestanden.
+• IPTV-speler & editor: Importeer M3U/M3U8-lijsten, filter groepen, bewerk/exporteer zenders en pin favorieten op Home.
+• Sideloaded app-beheer: Vind, start, installeer en verwijder apps die verborgen zijn op het tv-startscherm.
 
-4. THE OPTIMIZER – RAM-BOOSTER & OPSLAG OPSCHONEN
-• 1-Klik RAM Boost: Sluit achtergrondprocessen om haperingen bij 4K-video te voorkomen.
-• Grondige Cache-reiniging: Verwijder tijdelijke systeembestanden om opslagruimte vrij te maken.
-• APK-opruiming: Verwijder installatiebestanden automatisch nadat de app is geïnstalleerd.
+4. OPSCHONEN – SCHIJFANALYSE & RAM-BOOST
+• Grote bestanden vinden: Zie wat ruimte inneemt en verwijder grote bestanden of overgebleven APK's in één keer.
+• Cache & RAM vrijmaken: Maak geheugen vrij voor vloeiende 4K-weergave, optioneel volgens schema.
 
-Haal het maximale uit je Android TV met Hubit!"""
-    },
-    {
-        "code": "sv",
-        "name": "Swedish",
-        "title": "Hubit: TV Filer & Web Bridge",  # 28 chars
-        "short_desc": "Överför filer från mobilen till TV, ladda ner länkar och optimera Android TV.",  # 78 chars
-        "full_desc": """Hubit! är ett komplett verktyg för filöverföring, nedladdningshantering, mediabibliotek och systemoptimering för Android TV och Google TV.
-
-Överför filer, APK-appar, videor och länkar direkt från din mobil eller dator till din TV via lokalt Wi-Fi utan sladdar eller USB-minnen.
-
-FUNKTIONER:
-
-1. THE BRIDGE – LOKAL FILÖVERFÖRING & URKLIPP
-• Inbyggd webbserver: Öppna IP-adressen eller skanna QR-koden från telefonen för att snabbt ladda upp filer till TV:n.
-• Universellt urklipp: Skicka långa texter, lösenord och webblänkar direkt till TV:n.
-• Helt privat: Alla överföringar sker inom ditt privata hemmanätverk.
-
-2. THE FETCHER – FLERTRÅDAD NEDLADDNING & TV-WEBBLÄSARE
-• Snabb nedladdning: Ladda ner APK-filer och videor med flera samtidiga anslutningar.
-• TV-anpassad webbläsare: Navigera med fjärrkontrollen och inbyggd annonsblockerare.
-• Mediasniffer: Hitta och spara nedladdningsbara videoströmmar automatiskt.
-
-3. THE HUB – MEDIABIBLIOTEK & FILHANTERARE
-• TV-filhanterare: Rutnäts- och listvy med stöd för externa USB-minnen.
-• Sideload App Launcher: Starta mobilappar som inte syns på TV:ns vanliga hemskärm.
-• IPTV-spelare: Spela upp M3U-spellistor smidigt med hårdvaruacceleration.
-
-4. THE OPTIMIZER – MINNESRENSNING & RAM-BOOST
-• 1-klicks RAM-boost: Frigör arbetsminne för hackfri 4K-videouppspelning.
-• Djup cache-rensning: Ta bort temporära filer och frigör lagringsutrymme.
-• APK-rensning: Radera installationsfiler efter att appar har installerats.
-
-Gör din Android TV snabbare och smidigare med Hubit!"""
-    },
-    {
-        "code": "da",
-        "name": "Danish",
-        "title": "Hubit: TV Filer og Webbro",  # 26 chars
-        "short_desc": "Overfør filer fra mobil til TV, download links og optimer dit Android TV.",  # 74 chars
-        "full_desc": """Hubit! er det komplette værktøj til filoverførsel, downloadstyring, mediehåndtering og systemoptimering til Android TV og Google TV.
-
-Overfør filer, APK-installationsfiler, videoer og udklipsholdertekster fra din smartphone eller computer direkte til dit TV via lokalt Wi-Fi uden kabler eller USB-drev.
-
-VIGTIGE FUNKTIONER:
-
-1. THE BRIDGE – LOKAL FIL- OG UDKLIPSHOLDEROVERFØRSEL
-• Indbygget webserver: Åbn IP-adressen eller scan QR-koden fra mobilen for at uploade filer med det samme.
-• Universel udklipsholder: Send adgangskoder og lange links til TV'et uden fjernbetjeningsbøvl.
-• 100% Lokalt: Alle data forbliver på dit lokale Wi-Fi-netværk.
-
-2. THE FETCHER – MULTI-THREAD DOWNLOAD & TV-BROWSER
-• Hurtig download: Hent APK'er, videoer og dokumenter med høj hastighed.
-• TV-webbrowser: Nem navigation med fjernbetjeningen og indbygget annonceblokering.
-• Mediedetektor: Find og download automatisk videofiler under browsing.
-
-3. THE HUB – FILSTYRING & SIDELOAD-APPS
-• TV-filbrowser: Gitter- og listevisning med fuld understøttelse af USB-enheder.
-• Sideloaded App Launcher: Start mobilapps, som normalt er skjult på TV'et.
-• IPTV-afspiller: Afspil M3U/M3U8-kanaler med hardwareacceleration.
-
-4. THE OPTIMIZER – RAM-BOOST & CACHE-RENSNING
-• 1-Klik RAM-frigørelse: Frigør hukommelse for jævn 4K-afspilning.
-• Dybderensning af cache: Fjern midlertidige filer for at spare lagerplads.
-• Slet overskydende APK'er: Fjern installationsfiler automatisk efter brug.
-
-Gør dit Android TV endnu bedre med Hubit!"""
-    },
-    {
-        "code": "fi",
-        "name": "Finnish",
-        "title": "Hubit: TV Tiedostot & Silta",  # 28 chars
-        "short_desc": "Siirrä tiedostoja puhelimesta TV:hen, lataa linkkejä ja optimoi Android TV.",  # 76 chars
-        "full_desc": """Hubit! on monipuolinen tiedostonsiirto-, lataushallinta-, medianselain- ja järjestelmäoptimointisovellus Android TV- ja Google TV -laitteille.
-
-Siirrä tiedostoja, APK-paketteja, videoita ja leikepöydän tekstejä puhelimesta tai tietokoneesta suoraan televisioosi paikallisen Wi-Fi-verkon kautta ilman johtoja tai USB-tikkuja.
-
-TÄRKEIMMÄT OMINAISUUDET:
-
-1. THE BRIDGE – PAIKALLINEN TIEDOSTONSIIRTO JA LEIKEPÖYTÄ
-• Sisäänrakennettu verkkopalvelin: Avaa IP-osoite tai skannaa QR-koodi puhelimella tiedostojen siirtämiseksi heti.
-• Reaaliaikainen leikepöytä: Lähetä pitkiä salasanoja ja linkkejä puhelimesta televisioon vaivattomasti.
-• Täysin yksityinen: Kaikki siirrot tapahtuvat vain omassa kotiverkossasi.
-
-2. THE FETCHER – MONISÄIKEINEN LATAUSOHJELMA & TV-SELAIN
-• Nopeampi lataus: Lataa APK-tiedostoja ja videoita useilla rinnakkaisilla yhteyksillä.
-• TV-optimoitu selain: Helppo käyttö kaukosäätimellä ja integroitu mainosten esto.
-• Median tunnistus: Tunnistaa ladattavat videot ja ääniraidat automaattisesti.
-
-3. THE HUB – TIEDOSTOJEN HALLINTA & SIDELOAD-SOVELLUKSET
-• TV-tiedostoselain: Ruudukko- ja luettelonäkymä sekä USB-muistitikkujen tuki.
-• Piilotettujen sovellusten käynnistin: Avaa puhelinsovellukset, jotka eivät näy TV:n aloitusnäytössä.
-• IPTV-soitin: Toista M3U- ja M3U8-soittolistoja laitteistokiihdytyksellä.
-
-4. THE OPTIMIZER – MUISTINPUHDISTUS JA RAM-TEHOSTIN
-• 1-Klikkauksen RAM-boosti: Sulje taustasovellukset sujuvaa 4K-toistoa varten.
-• Välimuistin syväpuhdistus: Poista väliaikaistiedostot ja vapauta tallennustilaa.
-• APK-jäänteiden poisto: Poista asennustiedostot sovelluksen asennuksen jälkeen.
-
-Optimoi Android TV -kokemuksesi Hubit!-sovelluksella!"""
-    },
-    {
-        "code": "nb",
-        "name": "Norwegian",
-        "title": "Hubit: TV Filer og Webbro",  # 26 chars
-        "short_desc": "Overfør filer fra mobil til TV, last ned lenker og optimaliser Android TV.",  # 75 chars
-        "full_desc": """Hubit! er det komplette verktøyet for filoverføring, nedlastingsbehandling, medieorganisering og minneoptimalisering på Android TV og Google TV.
-
-Overfør filer, APK-apper, videoer og utklippstavletekster direkte fra telefonen eller PC-en til TV-en din over lokalt Wi-Fi uten ledninger eller USB-minnepinner.
-
-HOVEDFUNKSJONER:
-
-1. THE BRIDGE – LOKAL FILOVERFØRING OG UTKLIPPSTAVLE
-• Innebygd webserver: Åpne IP-adressen eller skann QR-koden fra telefonen for å laste opp filer umiddelbart.
-• Universell utklippstavle: Send passord og lenker direkte til TV-en uten å knote med fjernkontrollen.
-• 100% Lokalt og Trygt: Ingen data sendes ut av ditt lokale hjemmenettverk.
-
-2. THE FETCHER – RASK NEDLASTING OG TV-NETTLESER
-• Flerkildet nedlasting: Hent APK-er, videoer og dokumenter i høy hastighet.
-• TV-tilpasset nettleser: Enkel navigering med fjernkontroll og innebygd annonseblokkering.
-• Mediesniffer: Oppdager automatisk nedlastbare videostrømmer.
-
-3. THE HUB – FILBEHANDLER OG SIDELOAD-APPER
-• TV-filutforsker: Rutenett- og listevisning med støtte for eksterne USB-stasjoner.
-• Sideloaded App Launcher: Start mobilapper som ikke vises på standard TV-startskjerm.
-• IPTV-avspiller: Spill av M3U-spillelister med jevn maskinvareakselerasjon.
-
-4. THE OPTIMIZER – MINNERENS OG RAM-BOOSTER
-• 1-Klikks RAM-boost: Frigjør minne for jevn 4K-avspilling uten hakking.
-• Dyp rensing av hurtigbuffer: Fjern midlertidige filer for å frigjøre lagringsplass.
-• APK-opprydding: Slett installasjonsfiler automatisk etter bruk.
-
-Gjør Android TV-en din raskere med Hubit!"""
-    },
-    {
-        "code": "el",
-        "name": "Greek",
-        "title": "Hubit: Αρχεία & Web για TV",  # 27 chars
-        "short_desc": "Μεταφορά αρχείων από κινητό σε TV, λήψη συνδέσμων και καθαρισμός μνήμης.",  # 73 chars
-        "full_desc": """Το Hubit! είναι η ολοκληρωμένη εφαρμογή διαχείρισης και μεταφοράς αρχείων, λήψεων και βελτιστοποίησης για Android TV και Google TV.
-
-Μεταφέρετε αρχεία, εφαρμογές APK, βίντεο και κείμενα από το κινητό ή τον υπολογιστή σας απευθείας στην τηλεόραση μέσω του τοπικού Wi-Fi χωρίς καλώδια ή στικάκια USB.
-
-ΚΥΡΙΑ ΧΑΡΑΚΤΗΡΙΣΤΙΚΑ:
-
-1. THE BRIDGE – ΤΟΠΙΚΗ ΜΕΤΑΦΟΡΑ ΚΑΙ ΠΡΟΧΕΙΡΟ
-• Ενσωματωμένος Web Server: Ανοίξτε την IP ή σαρώστε το QR code από το κινητό για άμεση αποστολή αρχείων.
-• Συγχρονισμός Προχείρου: Στείλτε κωδικούς και συνδέσμους χωρίς πληκτρολόγηση στο τηλεχειριστήριο.
-• Απόλυτη Ιδιωτικότητα: Όλες οι μεταφορές γίνονται αποκλειστικά στο τοπικό οικιακό δίκτυο.
-
-2. THE FETCHER – ΛΗΨΗ ΠΟΛΛΑΠΛΩΝ ΝΗΜΑΤΩΝ & BROWSER TV
-• Γρήγορη Λήψη: Επιταχύνετε τη λήψη APK και βίντεο.
-• Πρόγραμμα Περιήγησης TV: Εύκολη πλοήγηση με τηλεχειριστήριο και αποκλεισμό διαφημίσεων.
-• Αυτόματη Ανίχνευση: Εντοπισμός λήψιμων αρχείων βίντεο κατά την περιήγηση.
-
-3. THE HUB – ΔΙΑΧΕΙΡΙΣΗ ΑΡΧΕΙΩΝ & ΕΦΑΡΜΟΓΕΣ SIDELOAD
-• Διαχειριστής Αρχείων TV: Προβολή πλέγματος/λίστας και υποστήριξη εξωτερικών δίσκων USB.
-• Εκκινητής Εφαρμογών: Άνοιγμα εφαρμογών που δεν εμφανίζονται στην αρχική οθόνη της τηλεόρασης.
-• Αναπαραγωγή IPTV: Υποστήριξη λιστών M3U/M3U8 με ομαλή αναπαραγωγή.
-
-4. THE OPTIMIZER – ΚΑΘΑΡΙΣΜΟΣ ΜΝΗΜΗΣ & RAM BOOST
-• Επιτάχυνση RAM με 1 Κλικ: Απελευθέρωση μνήμης για ομαλή αναπαραγωγή 4K βίντεο.
-• Βαθύς Καθαρισμός Cache: Διαγραφή προσωρινών αρχείων για εξοικονόμηση χώρου.
-• Διαγραφή Περιττών APK: Αφαίρεση αρχείων εγκατάστασης μετά την ολοκλήρωση.
-
-Κάντε την τηλεόρασή σας πιο γρήγορη με το Hubit!"""
-    },
-    {
-        "code": "cs",
-        "name": "Czech",
-        "title": "Hubit: Správce souborů pro TV",  # 29 chars
-        "short_desc": "Přenos souborů z mobilu do TV, stahování odkazů a optimalizace Android TV.",  # 76 chars
-        "full_desc": """Hubit! je komplexní nástroj pro přenos souborů, správu stahování, procházení médií a optimalizaci systému Android TV a Google TV.
-
-Přenášejte soubory, instalační balíčky APK, videa a texty schránky z telefonu nebo počítače přímo do televizoru přes místní Wi-Fi bez kabelů nebo USB disků.
-
-HLAVNÍ FUNKCE:
-
-1. THE BRIDGE – MÍSTNÍ PŘENOS SOUBORŮ A SCHRÁNKY
-• Integrovaný webový server: Otevřete zobrazenou IP adresu nebo naskenujte QR kód telefonem pro okamžité odeslání souborů.
-• Univerzální schránka: Posílejte dlouhé texty, hesla a odkazy do TV bez zdlouhavého psaní na ovladači.
-• 100% soukromí: Všechny přenosy probíhají výhradně v rámci vaší domácí sítě.
-
-2. THE FETCHER – RYCHLÉ STAHOVÁNÍ & TV PROHLÍŽEČ
-• Vícestopé stahování: Zvyšte rychlost stahování APK, videí a dokumentů.
-• Webový prohlížeč pro TV: Snadné procházení dálkovým ovladačem s integrovaným blokováním reklam.
-• Detektor médií: Automaticky zachycuje streamy videa a audia ke stažení.
-
-3. THE HUB – SPRÁVCE SOUBORŮ & SIDELOAD APLIKACE
-• Průzkumník souborů TV: Zobrazení mřížky/seznamu a podpora externích USB disků.
-• Spouštěč skrytých aplikací: Spouštějte mobilní aplikace, které se nezobrazují na hlavní obrazovce TV.
-• IPTV přehrávač: Přehrávejte seznamy skladeb M3U/M3U8 s hardwarovou akcelerací.
-
-4. THE OPTIMIZER – ČIŠTĚNÍ PAMĚTI A ZRYCHLENÍ RAM
-• 1-Kliknutí RAM Boost: Uvolněte operační paměť pro plynulé přehrávání 4K videí.
-• Hloubkové čištění mezipaměti: Odstraňte dočasné soubory a uvolněte úložný prostor.
-• Odstranění zbytků APK: Automaticky smažte instalační soubory po dokončení instalace.
-
-Získejte maximum ze své Android TV s aplikací Hubit!"""
-    },
-    {
-        "code": "hu",
-        "name": "Hungarian",
-        "title": "Hubit: TV Fájlkezelő és Web",  # 28 chars
-        "short_desc": "Fájlátvitel telefonról TV-re, linkek letöltése és az Android TV gyorsítása.",  # 76 chars
-        "full_desc": """A Hubit! egy all-in-one fájlátviteli, letöltéskezelő, médiaböngésző és rendszeroptimalizáló eszköz Android TV és Google TV készülékekhez.
-
-Küldjön fájlokat, APK alkalmazásokat, videókat és vágólap-szövegeket telefonjáról vagy számítógépéről közvetlenül a tévére a helyi Wi-Fi hálózaton keresztül, kábelek vagy pendrive-ok nélkül.
-
-FŐBB JELLEMZŐK:
-
-1. THE BRIDGE – HELYI FÁJL- ÉS VÁGÓLAP-ÁTVITEL
-• Beépített webszerver: Nyissa meg az IP-címet vagy olvassa be a QR-kódot a telefonjával a fájlok azonnali feltöltéséhez.
-• Valós idejű vágólap: Küldjön hosszú szövegeket, jelszavakat és linkeket a tévére a távirányítóval való gépelés nélkül.
-• Teljes adatvédelem: Minden adatátvitel kizárólag a helyi otthoni hálózaton belül történik.
-
-2. THE FETCHER – TÖBBSZÁLAS LETÖLTŐ ÉS TV BÖNGÉSZŐ
-• Gyorsított letöltés: Töltsön le APK-kat és videókat több párhuzamos kapcsolattal.
-• TV-re optimalizált böngésző: Kényelmes távirányítós vezérlés beépített hirdetésblokkolóval.
-• Médiafelismerő: Automatikusan felismeri a letölthető videó- és hangfolyamokat.
-
-3. THE HUB – MÉDIAKÖNYVTÁR ÉS FÁJLKEZELŐ
-• TV Fájlböngésző: Rács és lista nézet külső USB-meghajtók teljes támogatásával.
-• Rejtett alkalmazások indítója: Futtassa a kezdőképernyőn nem megjelenő mobilos appokat.
-• IPTV Lejátszó: M3U és M3U8 lejátszási listák zökkenőmentes hardveres lejátszása.
-
-4. THE OPTIMIZER – MEMÓRIATISZTÍTÁS ÉS RAM GYORSÍTÁS
-• 1-Kattintásos RAM-felszabadítás: Háttérfolyamatok leállítása az akadozásmentes 4K videókért.
-• Mély gyorsítótár-takarítás: Rendszerszemét törlése értékes tárhely felszabadításához.
-• Maradék APK-k törlése: Telepítőcsomagok automatikus eltávolítása a sikeres telepítés után.
-
-Tegye még okosabbá Android TV készülékét a Hubit! segítségével!"""
-    },
-    {
-        "code": "ro",
-        "name": "Romanian",
-        "title": "Hubit: Fisiere si Web pe TV",  # 27 chars
-        "short_desc": "Transferă fișiere pe TV, descarcă linkuri și optimizează-ți Android TV-ul.",  # 74 chars
-        "full_desc": """Hubit! este soluția completă de transfer de fișiere, gestionare a descărcărilor, explorare media și optimizare a sistemului pentru Android TV și Google TV.
-
-Transferați fișiere, aplicații APK, videoclipuri și texte direct de pe telefon sau PC pe televizor prin rețeaua Wi-Fi locală, fără cabluri sau stick-uri USB.
-
-CARACTERISTICI PRINCIPALE:
-
-1. THE BRIDGE – TRANSFER LOCAL ȘI CLIPBOARD
-• Server Web Încorporat: Deschideți adresa IP afișată sau scanați codul QR de pe telefon pentru a trimite fișiere instantaneu.
-• Clipboard Universal: Trimiteți texte lungi, parole și linkuri direct pe TV fără tastare anevoioasă din telecomandă.
-• 100% Privat: Toate datele rămân strict în rețeaua dvs. Wi-Fi de acasă.
-
-2. THE FETCHER – DESCĂRCARE MULTI-THREAD & BROWSER TV
-• Descărcare Accelerată: Descărcați pachete APK, videoclipuri și fișiere mari cu viteză sporită.
-• Browser Web pentru TV: Navigare adaptată pentru telecomandă cu blocare integrată a reclamelor.
-• Detector Media: Identifică și descarcă automat fluxurile video și audio întâlnite pe web.
-
-3. THE HUB – BIBLIOTECĂ MEDIA ȘI MANAGER DE FIȘIERE
-• Explorator de Fișiere TV: Vizualizare grilă/listă cu suport complet pentru memorii USB externe.
-• Lansator de Aplicații Sideloaded: Deschideți aplicații mobile care nu apar pe ecranul principal TV.
-• Player IPTV: Încărcați liste M3U/M3U8 cu redare fluentă accelerată hardware.
-
-4. THE OPTIMIZER – CURĂȚARE MEMORIE ȘI RAM BOOSTER
-• Boost RAM cu 1 Clic: Eliberați memoria RAM pentru o redare video 4K fără întreruperi.
-• Curățare Profundă Cache: Ștergeți fișierele temporare pentru a elibera spațiul de stocare.
-• Ștergere APK-uri Reziduale: Eliminați instalatoarele APK după finalizarea instalării.
-
-Bucurați-vă de o experiență superioară pe Android TV cu Hubit!"""
+5. PRIVÉ & IN 21 TALEN
+• 100% lokaal: Geen advertentie-SDK's of tracking; alles blijft binnen je eigen wifinetwerk.
+• JSON-back-up & 21 talen: Exporteer of herstel instellingen en kies uit 21 talen."""
     },
     {
         "code": "uk",
         "name": "Ukrainian",
-        "title": "Hubit: Файли та Мережа на ТВ",  # 27 chars
-        "short_desc": "Передача файлів з телефону на ТВ, швидке завантаження та очищення пам'яті.",  # 74 chars
-        "full_desc": """Hubit! — це універсальний інструмент для передачі файлів, керування завантаженнями, медіатекою та оптимізації системи для Android TV та Google TV.
+        "title": "Hubit: Файли ТВ і Wi-Fi Міст",  # 28 chars
+        "short_desc": "Файли на ТВ через Wi-Fi, швидке завантаження, IPTV та очищення пам'яті.",  # 73 chars
+        "full_desc": """Hubit! — універсальний інструмент для передачі файлів через Wi-Fi, багатопотокового завантаження, керування диском, перегляду IPTV та очищення пам'яті на Android TV, Google TV, смартфонах і планшетах.
 
-Передавайте файли, APK-додатки, відео та текст буфера обміну зі смартфона або комп'ютера безпосередньо на телевізор через локальну мережу Wi-Fi без кабелів та USB-накопичувачів.
+Передавайте APK, відео, музику, документи й текст буфера обміну між телефоном, ПК і телевізором у домашній мережі Wi-Fi — без кабелів, флешок чи хмарних акаунтів.
 
-ГОЛОВНІ ОСОБЛИВОСТІ:
+ОСНОВНІ МОЖЛИВОСТІ:
 
-1. THE BRIDGE – ЛОКАЛЬНА ПЕРЕДАЧА ФАЙЛІВ ТА БУФЕРА
-• Вбудований веб-сервер: Відкрийте IP-адресу або відскануйте QR-код телефоном для миттєвої відправки файлів на ТВ.
-• Буфер обміну в реальному часі: Відправляйте паролі та довгі посилання з телефону без набору пультом.
-• Повна конфіденційність: Усі дані залишаються виключно всередині вашої домашньої мережі.
+1. THE BRIDGE – ВЕБ-ПАНЕЛЬ WI-FI ТА ПУЛЬТ
+• Миттєвий доступ із браузера: Відкрийте IP-адресу або відскануйте QR-код зі смартфона, щоб завантажувати й переглядати файли ТВ.
+• Пошук, передперегляд і ZIP: Фільтруйте теки, переглядайте медіа у браузері та зберігайте кілька файлів одним ZIP-архівом.
+• Захист 4-значним PIN-кодом: Захистіть локальний доступ з автоблокуванням після хибних спроб.
+• Буфер обміну і веб-пульт: Надсилайте довгі посилання й паролі та керуйте телевізором зі смартфона.
 
-2. THE FETCHER – БАГАТОПОТОКОВИЙ ЗАВАНТАЖУВАЧ ТА ТВ-БРАУЗЕР
-• Прискорене завантаження: Швидке скачування APK, відео та файлів у кілька потоків.
-• ТВ-браузер: Зручна навігація пультом з вбудованим блокуванням реклами.
-• Медіа-детектор: Автоматичне виявлення посилань на відео та аудіо під час серфінгу.
+2. ЗАВАНТАЖЕННЯ ТА ТВ-БРАУЗЕР
+• Багатопотоковий завантажувач: Прискорюйте APK і великі файли з кнопками Пауза, Продовжити та Скасувати у сповіщенні.
+• Браузер для пульта: Закладки, історія та постійне блокування реклами.
+• Мультипошук медіа: Автоматично знаходить відеопотоки та посилання для завантаження під час перегляду.
 
-3. THE HUB – ФАЙЛОВИЙ МЕНЕДЖЕР ТА ПРИХОВАНІ ДОДАТКИ
-• Провідник файлів для ТВ: Перегляд сіткою або списком, підтримка зовнішніх USB-дисків.
-• Запуск сторонніх додатків: Відкривайте мобільні додатки, невидимі на головному екрані TV.
-• Програвач IPTV: Відтворення списків каналів M3U/M3U8 з апаратним прискоренням.
+3. THE HUB – ФАЙЛИ, FTP/SMB, IPTV І ДОДАТКИ
+• Файловий менеджер і медіа: Сортування за назвою/розміром/датою, Нова тека, надсилання ZIP і черга аудіо.
+• Мережеві теки FTP та SMB: Підключайте ПК або NAS і шукайте віддалені файли.
+• Програвач і редактор IPTV: Імпортуйте M3U/M3U8, фільтруйте групи, додавайте/редагуйте/експортуйте канали й закріплюйте обране.
+• Менеджер sideload-додатків: Знаходьте, запускайте, встановлюйте та видаляйте приховані додатки.
 
-4. THE OPTIMIZER – ОЧИЩЕННЯ ПАМ'ЯТІ ТА ПРИСКОРЕННЯ RAM
-• Очищення RAM в 1 клік: Звільняйте оперативну пам'ять для плавного перегляду 4K відео.
-• Глибоке очищення кешу: Видаляйте тимчасові системні файли для збільшення вільного місця.
-• Видалення залишкових APK: Автоматичне видалення інсталяторів після встановлення додатків.
+4. ОЧИЩЕННЯ – АНАЛІЗ ДИСКА ТА RAM
+• Пошук великих файлів: Перевіряйте зайнятий простір і масово видаляйте великі файли чи залишкові APK.
+• Кеш і звільнення RAM: Звільняйте пам'ять для плавного 4K-відео, зокрема за розкладом.
 
-Зробіть свій Android TV ще зручнішим разом із Hubit!"""
-    },
-    {
-        "code": "he",
-        "name": "Hebrew",
-        "title": "Hubit: קבצים ורשת לטלוויזיה",  # 27 chars
-        "short_desc": "העברת קבצים מהטלפון לטלוויזיה, הורדת קישורים וניקוי זיכרון מהיר.",  # 64 chars
-        "full_desc": """אפליקציית Hubit! היא כלי הכל-באחד להעברת קבצים, ניהול הורדות, ארגון מדיה וייעול זיכרון עבור מכשירי Android TV ו-Google TV.
-
-העבירו קבצים, אפליקציות APK, סרטים וקישורים ישירות מהסמארטפון או המחשב אל הטלוויזיה דרך רשת ה-Wi-Fi הביתית ללא צורך בכבלים או בכונני USB.
-
-תכונות עיקריות:
-
-1. THE BRIDGE – העברת קבצים ולוח גזירים ברשת מקומית
-• שרת אינטרנט מובנה: פתחו את כתובת ה-IP או סרקו את קוד ה-QR מהנייד להעלאת קבצים מיידית.
-• סנכרון לוח גזירים בזמן אמת: שלחו טקסטים, סיסמאות וקישורים ישירות לטלוויזיה ללא הקלדה מסורבלת בשלט.
-• פרטיות מלאה: כל הנתונים מועברים אך ורק בתוך הרשת הביתית שלכם.
-
-2. THE FETCHER – מנהל הורדות מרובה חיבורים ודפדפן לטלוויזיה
-• הורדה מואצת: הורדת קובצי APK, וידאו ומסמכים במהירות גבוהה.
-• דפדפן אינטרנט מותאם לטלוויזיה: ניווט נוח באמצעות השלט עם חוסם פרסומות מובנה.
-• זיהוי מדיה אוטומטי: לכידת קישורי וידאו ושמע להורדה תוך כדי גלישה.
-
-3. THE HUB – סייר קבצים והפעלת אפליקציות
-• סייר קבצים לטלוויזיה: תצוגת רשת/רשימה ותמיכה בכונני USB חיצוניים.
-• מפעיל אפליקציות Sideload: פתיחת אפליקציות שאינן מופיעות במסך הבית הראשי של הטלוויזיה.
-• נגן IPTV: ניגון רשימות M3U/M3U8 בצורה חלקה ומהירה.
-
-4. THE OPTIMIZER – ניקוי זיכרון והאצת ביצועים
-• שחרור RAM בלחיצה אחת: סגירת תהליכי רקע להזרמת וידאו 4K חלק ללא תקיעות.
-• ניקוי מטמון עמוק: מחיקת קבצים זמניים לפינוי שטח אחסון יקר.
-• מחיקת שאריות APK: הסרת קובצי התקנה לאחר סיום ההתקנה.
-
-שפרו את חוויית השימוש ב-Android TV שלכם עם Hubit!"""
+5. ПРИВАТНІСТЬ І 21 МОВА
+• 100% локально: Жодної реклами, аналітики чи хмарних серверів — усе у вашій домашній Wi-Fi мережі.
+• Резервні копії JSON і 21 мова: Експортуйте й відновлюйте налаштування будь-якою з 21 мови."""
     },
     {
         "code": "ms",
         "name": "Malay",
-        "title": "Hubit: Fail & Web TV Bridge",  # 27 chars
-        "short_desc": "Pindah fail dari telefon ke TV, muat turun pautan dan optimumkan Android TV.",  # 76 chars
-        "full_desc": """Hubit! ialah aplikasi utiliti lengkap untuk pemindahan fail, pengurusan muat turun, pengatur media dan pengoptimum sistem pada Android TV dan Google TV.
+        "title": "Hubit: Fail TV & Jambatan WiFi",  # 29 chars
+        "short_desc": "Hantar fail ke TV guna Wi-Fi, muat turun pantas, main IPTV & kemas storan.",  # 76 chars
+        "full_desc": """Hubit! ialah utiliti serba lengkap untuk pemindahan fail Wi-Fi, muat turun berbilang bebenang, pengurus fail, pemain IPTV dan pembersih storan bagi Android TV, Google TV, telefon serta tablet.
 
-Pindahkan fail, pakej APK, video dan pautan teks dari telefon pintar atau komputer terus ke televisyen anda melalui Wi-Fi tempatan tanpa wayar atau pemacu USB.
+Hantar APK, video, muzik, dokumen dan teks antara telefon, PC dan TV melalui Wi-Fi tempatan — tanpa kabel, pemacu USB atau akaun awan.
 
-CIRI-CIRI UTAMA:
+CIRI UTAMA:
 
-1. THE BRIDGE – PEMINDAHAN FAIL & PAPAN KERATAN TEMPATAN
-• Pelayan Web Terbina: Buka alamat IP atau imbas kod QR dari telefon untuk memuat naik fail ke TV dengan pantas.
-• Papan Keratan Universal: Hantar teks panjang, kata laluan dan pautan dari telefon tanpa perlu menaip menggunakan alat kawalan jauh.
-• 100% Peribadi: Semua data kekal berada dalam rangkaian Wi-Fi rumah anda sahaja.
+1. THE BRIDGE – PAPAN PEMUKA WI-FI & ALAT KAWALAN WEB
+• Akses Pelayar Segera: Buka alamat IP atau imbas kod QR dari telefon atau PC untuk muat naik dan urus fail TV.
+• Carian, Pratonton & ZIP Pukal: Tapis folder, pratonton media dalam pelayar dan muat turun banyak fail sebagai satu ZIP.
+• Kunci PIN 4 Digit: Lindungi akses setempat dengan PIN dan kunci sementara automatik selepas percubaan salah.
+• Papan Keratan & Alat Kawalan Web: Hantar pautan atau kata laluan panjang dan kawal TV terus dari telefon.
 
-2. THE FETCHER – PENGURUS MUAT TURUN & PELAYAR TV
-• Muat Turun Berbilang Sambungan: Mempercepatkan muat turun fail APK, video dan dokumen.
-• Pelayar Web Mesra TV: Navigasi mudah dengan alat kawalan jauh berserta penyekat iklan terbina.
-• Pengesan Media Pintar: Mengesan strim video dan audio yang boleh dimuat turun secara automatik.
+2. MUAT TURUN & PELAYAR WEB TV
+• Pemacu Muat Turun Berbilang Bebenang: Pecutkan muat turun APK dan fail besar dengan kawalan Jeda, Sambung dan Batal pada pemberitahuan.
+• Pelayar Mesra Alat Kawalan: Penanda halaman, sejarah dan penyekat iklan kekal terbina.
+• Pengesan Berbilang Pautan: Mengesan strim media dan pautan muat turun secara automatik semasa melayari web.
 
-3. THE HUB – PENGURUS FAIL & APLIKASI SIDELOAD
-• Pengurus Fail TV: Paparan grid atau senarai dengan sokongan penuh untuk pemacu USB.
-• Pelancar Aplikasi Tersembunyi: Buka aplikasi mudah alih yang tidak dipaparkan pada skrin utama TV.
-• Pemain IPTV: Mainkan senarai main M3U/M3U8 dengan lancar disokong pecutan perkakasan.
+3. THE HUB – FAIL, FTP/SMB, IPTV & APLIKASI
+• Pengatur Fail & Media: Susun ikut nama/saiz/tarikh, Folder Baharu, kongsi ZIP dan baris gilir audio.
+• Perkongsian Rangkaian FTP & SMB: Sambung ke folder PC atau NAS tempatan dan cari fail jauh dengan pantas.
+• Pemain & Penyunting IPTV: Import senarai M3U/M3U8, tapis kumpulan, tambah/sunting/eksport saluran dan pin kegemaran ke Utama.
+• Pengurus Aplikasi Sideload: Cari, buka, pasang dan nyahpasang aplikasi tersembunyi pada skrin TV.
 
-4. THE OPTIMIZER – PEMBERSIH MEMORI & PENINGKAT RAM
-• 1-Klik Peningkat RAM: Bebaskan memori untuk tontonan video 4K yang lancar tanpa gangguan.
-• Pembersihan Cache Mendalam: Padam fail sementara untuk menjimatkan ruang storan.
-• Pembersihan APK Sisa: Padamkan fail pemasang APK secara automatik selepas aplikasi dipasang.
+4. PEMBERSIH – PENGANALISIS STORAN & RAM
+• Pencari Fail Besar: Semak penggunaan ruang dan padam secara pukal fail besar atau sisa pemasang APK.
+• Pembersihan Cache & RAM: Bebaskan memori untuk tontonan 4K yang lancar, dengan pilihan jadual automatik.
 
-Tingkatkan prestasi Android TV anda dengan Hubit!"""
+5. PRIVASI & 21 BAHASA
+• 100% Setempat: Tiada SDK iklan atau penjejakan; semua data kekal dalam rangkaian Wi-Fi rumah anda.
+• Sandaran JSON & 21 Bahasa: Eksport/pulihkan tetapan dan tukar antara 21 bahasa dengan mudah."""
     },
     {
-        "code": "fa",
-        "name": "Persian",
-        "title": "Hubit: انتقال فایل به تلویزیون",  # 29 chars
-        "short_desc": "انتقال سریع فایل از گوشی به تلویزیون، دانلود لینک و بهینه‌سازی حافظه.",  # 70 chars
-        "full_desc": """برنامه Hubit! یک ابزار همه‌کاره برای انتقال فایل، مدیریت دانلود، مرور فایل‌های رسانه‌ای و بهینه‌سازی حافظه مخصوص Android TV و Google TV است.
+        "code": "ro",
+        "name": "Romanian",
+        "title": "Hubit: Fișiere TV și Punte",  # 26 chars
+        "short_desc": "Trimite fișiere pe TV prin Wi-Fi, descarcă rapid, vezi IPTV și curăță spațiu.",  # 79 chars
+        "full_desc": """Hubit! este utilitarul complet pentru transfer de fișiere prin Wi-Fi, descărcări multi-thread, manager de fișiere, player IPTV și curățare a spațiului pe Android TV, Google TV, telefoane și tablete.
 
-فایل‌ها، برنامه‌های APK، ویدیوها و لینک‌ها را مستقیماً از گوشی یا رایانه خود از طریق شبکه Wi-Fi محلی بدون نیاز به کابل یا فلش USB به تلویزیون منتقل کنید.
+Trimite APK-uri, videoclipuri, muzică, documente și text între telefon, PC și televizor prin rețeaua Wi-Fi locală — fără cabluri, stick-uri USB sau conturi cloud.
 
-ویژگی‌های کلیدی:
+FUNCȚII PRINCIPALE:
 
-1. THE BRIDGE – انتقال فایل و متن کلیپ‌بورد در شبکه محلی
-• سرور وب داخلی: آدرس IP نمایش‌داده‌شده را باز کنید یا کد QR را با گوشی اسکن کنید تا فایل‌ها سریعاً به تلویزیون منتقل شوند.
-• همگام‌سازی کلیپ‌بورد: ارسال متن‌های طولانی و رمزهای عبور بدون نیاز به تایپ با کنترل تلویزیون.
-• امنیت و حریم خصوصی: تمام اطلاعات در شبکه محلی منزل شما پردازش می‌شوند.
+1. THE BRIDGE – PANOU WEB WI-FI ȘI TELECOMANDĂ
+• Acces instant din browser: Deschide IP-ul sau scanează codul QR de pe telefon sau PC pentru a încărca și gestiona fișierele TV.
+• Căutare, previzualizare și ZIP: Filtrează foldere, previzualizează audio/video/imagini în browser și descarcă mai multe fișiere într-un ZIP.
+• Protecție cu PIN din 4 cifre: Blochează accesul local cu blocare temporară automată după încercări greșite.
+• Clipboard și telecomandă web: Trimite linkuri sau parole lungi și controlează televizorul de pe telefon.
 
-2. THE FETCHER – دانلود منیجر چنداتصاله و مرورگر تلویزیون
-• دانلود پرسرعت: دانلود فایل‌های APK و ویدیوها با سرعت بسیار بالا.
-• مرورگر وب مخصوص تلویزیون: پیمایش آسان با ریموت کنترل به همراه مسدودکننده تبلیغات داخلی.
-• دریافت خودکار رسانه: شناسایی لینک‌های ویدیویی و صوتی قابل دانلود حین مرور وب.
+2. DESCĂRCĂRI ȘI BROWSER TV
+• Descărcare multi-thread: Accelerează APK-urile și fișierele mari cu acțiuni Pauză, Reluare și Anulare în notificare.
+• Browser pentru telecomandă: Marcaje, istoric și blocare persistentă a reclamelor.
+• Detector multi-link: Identifică automat fluxurile media și linkurile descărcabile în timpul navigării.
 
-3. THE HUB – مدیریت فایل و برنامه‌های جانبی
-• فایل منیجر تلویزیون: نمایش شبکه‌ای و لیستی به همراه پشتیبانی از فلش‌مموری USB.
-• اجرای برنامه‌های سایدلود: مشاهده و اجرای برنامه‌هایی که در صفحه اصلی تلویزیون نمایش داده نمی‌شوند.
-• پخش‌کننده IPTV: پشتیبانی از لیست‌های M3U/M3U8 با پخش روان و پرسرعت.
+3. THE HUB – FIȘIERE, FTP/SMB, IPTV ȘI APLICAȚII
+• Manager de fișiere și media: Sortare după nume/mărime/dată, Folder nou, partajare ZIP și coadă audio.
+• Partajări locale FTP și SMB: Conectează-te la foldere PC sau NAS și caută rapid fișiere la distanță.
+• Player și editor IPTV: Importă liste M3U/M3U8, filtrează grupuri, adaugă/editează/exportă canale și fixează favorite pe Acasă.
+• Manager aplicații sideload: Găsește, lansează, instalează și dezinstalează aplicațiile ascunse de pe ecranul TV.
 
-4. THE OPTIMIZER – افزایش سرعت رم و پاکسازی حافظه
-• بوست رم با ۱ کلیک: آزاد کردن حافظه موقت برای پخش روان ویدیوهای 4K بدون لگ.
-• پاکسازی عمیق کش: حذف فایل‌های موقت اضافی و بازگرداندن فضای خالی حافظه.
-• حذف فایل‌های نصبی APK: شناسایی و پاکسازی فایل‌های نصبی بعد از اتمام نصب برنامه‌ها.
+4. CURĂȚARE – ANALIZOR STOCARE ȘI RAM
+• Căutare fișiere mari: Vezi ce ocupă spațiu și șterge în bloc fișierele mari sau APK-urile rămase.
+• Cache și eliberare RAM: Eliberează memorie pentru redare 4K fluentă, cu opțiune de curățare programată.
 
-با Hubit! نهایت کارایی را در تلویزیون هوشمند خود تجربه کنید!"""
+5. CONFIDENȚIALITATE ȘI 21 DE LIMBI
+• 100% local: Fără SDK-uri publicitare sau urmărire; transferurile rămân în rețeaua Wi-Fi de acasă.
+• Backup JSON și 21 de limbi: Exportă/restaurează setările și alege din 21 de limbi."""
     },
-    {
-        "code": "bn",
-        "name": "Bengali",
-        "title": "Hubit: TV ফাইল ও ওয়েব ব্রিজ",  # 26 chars
-        "short_desc": "মোবাইল থেকে টিভিতে ফাইল পাঠান, লিঙ্ক ডাউনলোড করুন এবং মেমরি খালি করুন।",  # 71 chars
-        "full_desc": """Hubit! হলো Android TV এবং Google TV ডিভাইসের জন্য একটি সর্বাত্মক ফাইল ট্রান্সফার, ডাউনলোড ম্যানেজার, ফাইল ব্রাউজার এবং মেমরি অপ্টিমাইজার টুল।
-
-কোনো প্রকার কেবল বা পেনড্রাইভ ছাড়াই আপনার মোবাইল ফোন বা কম্পিউটার থেকে সরাসরি লোকাল Wi-Fi নেটওয়ার্কের মাধ্যমে ফাইল, APK অ্যাপ, ভিডিও এবং টেক্সট টিভিতে পাঠান।
-
-প্রধান বৈশিষ্ট্যসমূহ:
-
-১. THE BRIDGE – লোকাল ফাইল ও ক্লিপবোর্ড ট্রান্সফার
-• ইন-বিল্ট ওয়েব সার্ভার: টিভিতে প্রদর্শিত IP ওপেন করুন বা QR কোড স্ক্যান করে মোবাইল থেকে দ্রুত ফাইল পাঠান।
-• রিয়েল-টাইম ক্লিপবোর্ড: রিমোট দিয়ে লেখার ঝামেলা ছাড়াই ফোন থেকে পাসওয়ার্ড ও লিঙ্ক সরাসরি টিভিতে পাঠান।
-• সম্পূর্ণ নিরাপদ ও লোকাল: সমস্ত তথ্য কেবল আপনার নিজস্ব হোম নেটওয়ার্কের ভেতরেই থাকে।
-
-২. THE FETCHER – দ্রুতগতির ডাউনলোড ম্যানেজার ও টিভি ব্রাউজার
-• মাল্টি-থ্রেড ডাউনলোড: একাধিক কানেকশনের মাধ্যমে দ্রুত গতিতে APK ও ভিডিও ডাউনলোড করুন।
-• টিভি ওয়েব ব্রাউজার: রিমোট দিয়ে সহজে ব্রাউজ করুন, সাথে আছে বিল্ট-ইন অ্যাড ব্লকার।
-• মিডিয়া ডিটেক্টর: ওয়েব ব্রাউজ করার সময় ডাউনলোডযোগ্য অডিও-ভিডিও লিঙ্ক স্বয়ংক্রিয়ভাবে শনাক্ত করে।
-
-৩. THE HUB – মিডিয়া লাইব্রেরি ও টিভি ফাইল ম্যানেজার
-• টিভি ফাইল ব্রাউজার: গ্রিড এবং লিস্ট ভিউ সহ এক্সটার্নাল USB পেনড্রাইভ সাপোর্ট।
-• সাইডলোডেড অ্যাপ লঞ্চার: সাধারণ হোম স্ক্রিনে দেখা যায় না এমন মোবাইল অ্যাপগুলো সহজে চালু করুন।
-• IPTV প্লেয়ার: নির্বিঘ্নে M3U/M3U8 প্লেলিস্টের লাইভ টিভি উপভোগ করুন।
-
-৪. THE OPTIMIZER – র‍্যাম বুস্টার ও স্টোরেজ ক্লিনার
-• ১-ক্লিক র‍্যাম বুস্ট: ব্যাকগ্রাউন্ড অ্যাপস বন্ধ করে 4K ভিডিও কোনো ল্যাগ ছাড়াই দেখুন।
-• ডিপ ক্যাশ ক্লিনার: অপ্রয়োজনীয় সিস্টেম ও অ্যাপ ক্যাশ মুছে স্টোরেজ খালি করুন।
-• অবশিষ্ট APK মুছে ফেলা: অ্যাপ ইনস্টল হয়ে যাওয়ার পর অপ্রয়োজনীয় ইনস্টলার APK স্বয়ংক্রিয়ভাবে মুছে ফেলুন।
-
-Hubit! এর সাথে আপনার Android TV ব্যবহার করুন আরও সহজে ও দ্রুতগতিতে!"""
-    }
 ]
 
+
 def generate_csv():
-    # Validate character constraints
     errors = []
+    seen_codes = set()
     for item in STORE_DATA:
-        title_len = len(item["title"])
-        short_len = len(item["short_desc"])
-        full_len = len(item["full_desc"])
-        
-        if title_len > 30:
-            errors.append(f"[{item['code']}] App Title exceeds 30 chars ({title_len}): '{item['title']}'")
-        if short_len > 80:
-            errors.append(f"[{item['code']}] Short Description exceeds 80 chars ({short_len}): '{item['short_desc']}'")
-        if full_len > 4000:
-            errors.append(f"[{item['code']}] Full Description exceeds 4000 chars ({full_len})")
+        code = item["code"]
+        if code in seen_codes:
+            errors.append(f"Duplicate language code: {code}")
+        seen_codes.add(code)
+
+        title = item["title"]
+        short_desc = item["short_desc"]
+        full_desc = item["full_desc"]
+
+        if len(title) > 30:
+            errors.append(f"[{code}] App Title exceeds 30 chars ({len(title)}): '{title}'")
+        if len(short_desc) > 80:
+            errors.append(f"[{code}] Short Description exceeds 80 chars ({len(short_desc)}): '{short_desc}'")
+        if len(full_desc) > 4000:
+            errors.append(f"[{code}] Full Description exceeds 4000 chars ({len(full_desc)})")
+        if EMOJI_RE.search(title) or EMOJI_RE.search(short_desc):
+            errors.append(f"[{code}] Emoji detected in title or short_desc")
+        if BANNED_TITLE_WORDS.search(title):
+            errors.append(f"[{code}] Prohibited promotional word in title: '{title}'")
+        letters = [ch for ch in title if ch.isalpha()]
+        if letters and all(ch.isupper() for ch in letters):
+            errors.append(f"[{code}] ALL CAPS title prohibited: '{title}'")
+
+    if len(STORE_DATA) != 21:
+        errors.append(f"Expected 21 locales (en-US + 20 languages), got {len(STORE_DATA)}")
 
     if errors:
         print("Validation errors detected:")
@@ -1121,13 +817,12 @@ def generate_csv():
     csv_path = "store_listings.csv"
     with open(csv_path, "w", newline="", encoding="utf-8-sig") as f:
         writer = csv.writer(f)
-        # Header matching Google Play Store Localization requirements
         writer.writerow([
             "Language Code",
             "Language Name",
             "App Title (<= 30 chars)",
             "Short Description (<= 80 chars)",
-            "Full Description (<= 4000 chars)"
+            "Full Description (<= 4000 chars)",
         ])
         for item in STORE_DATA:
             writer.writerow([
@@ -1135,10 +830,11 @@ def generate_csv():
                 item["name"],
                 item["title"],
                 item["short_desc"],
-                item["full_desc"]
+                item["full_desc"],
             ])
 
-    print(f"Successfully generated {csv_path} with {len(STORE_DATA)} verified compliant localizations!")
+    print(f"Successfully generated {csv_path} with {len(STORE_DATA)} verified Play-compliant localizations!")
+
 
 if __name__ == "__main__":
     generate_csv()

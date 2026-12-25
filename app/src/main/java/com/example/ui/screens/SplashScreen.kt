@@ -58,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.R
 import com.example.ui.theme.CyanPrimary
 import com.example.ui.theme.DarkBackground
@@ -273,7 +274,7 @@ fun SplashScreen(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "TV SUPER CHARGED MEDIA SUITE",
+                text = stringResource(R.string.splash_tagline),
                 color = CyanPrimary,
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
@@ -337,13 +338,13 @@ fun SplashScreen(
                 horizontalArrangement = Arrangement.Center
             ) {
                 Text(
-                    text = "v1.1",
+                    text = "v${BuildConfig.VERSION_NAME}",
                     color = CyanPrimary.copy(alpha = 0.8f),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = " • Press OK or Back to skip",
+                    text = " • " + stringResource(R.string.splash_skip_hint),
                     color = TextSecondary.copy(alpha = 0.6f),
                     fontSize = 11.sp
                 )

@@ -30,7 +30,7 @@ object NetworkUtils {
         } catch (e: Exception) {
             e.printStackTrace()
         }
-        return "127.0.0.1"
+        return ""
     }
 
     fun isWifiConnected(context: Context): Boolean {

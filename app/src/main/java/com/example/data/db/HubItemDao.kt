@@ -36,6 +36,12 @@ interface HubItemDao {
     @Query("DELETE FROM hub_items WHERE id = :id")
     suspend fun deleteItemById(id: Int)
 
+    @Query("DELETE FROM hub_items WHERE pathOrUrl = :pathOrUrl")
+    suspend fun deleteItemsByPath(pathOrUrl: String)
+
+    @Query("UPDATE hub_items SET pathOrUrl = :newPath, title = :newTitle WHERE pathOrUrl = :oldPath")
+    suspend fun updateItemPathAndTitle(oldPath: String, newPath: String, newTitle: String)
+
     @Query("DELETE FROM hub_items")
     suspend fun clearAllItems()
 
@@ -46,13 +52,49 @@ interface HubItemDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertClipboard(item: ClipboardEntity): Long
 
+    @Query("DELETE FROM clipboard_items WHERE id = :id")
+    suspend fun deleteClipboardById(id: Int)
+
     @Query("DELETE FROM clipboard_items")
     suspend fun clearClipboard()
 
-    // Browser History
+    // Browser History & Bookmarks
     @Query("SELECT * FROM browser_history ORDER BY timestamp DESC LIMIT 50")
     fun getBrowserHistory(): Flow<List<BrowserHistoryEntity>>
 
+    @Query("SELECT * FROM browser_history WHERE isBookmark = 0 ORDER BY timestamp DESC LIMIT 50")
+    fun getRecentHistory(): Flow<List<BrowserHistoryEntity>>
+
+    @Query("SELECT * FROM browser_history WHERE isBookmark = 1 ORDER BY timestamp DESC")
+    fun getBookmarks(): Flow<List<BrowserHistoryEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHistory(item: BrowserHistoryEntity): Long
+
+    @Query("DELETE FROM browser_history WHERE id = :id")
+    suspend fun deleteHistoryById(id: Int)
+
+    @Query("DELETE FROM browser_history WHERE isBookmark = 1 AND url = :url")
+    suspend fun deleteBookmarkByUrl(url: String)
+
+    @Query("DELETE FROM browser_history WHERE isBookmark = 0")
+    suspend fun clearNonBookmarkHistory()
+
+    @Query("SELECT * FROM hub_items WHERE type = :type ORDER BY timestamp DESC")
+    suspend fun getItemsByTypeOnce(type: String): List<HubItemEntity>
+
+    @Query("SELECT * FROM browser_history WHERE isBookmark = 1 ORDER BY timestamp DESC")
+    suspend fun getBookmarksOnce(): List<BrowserHistoryEntity>
+
+    @Query("UPDATE hub_items SET receivedSource = 'SAVED_FILE' WHERE receivedSource LIKE 'DOWNLOADER%' AND status = 'COMPLETED'")
+    suspend fun archiveCompletedDownloads()
+
+    @Query("SELECT pathOrUrl FROM hub_items WHERE receivedSource LIKE 'DOWNLOADER%' AND status = 'FAILED'")
+    suspend fun getFailedDownloadPaths(): List<String>
+
+    @Query("DELETE FROM hub_items WHERE receivedSource LIKE 'DOWNLOADER%' AND status = 'FAILED'")
+    suspend fun deleteFailedDownloads()
+
+    @Query("DELETE FROM hub_items WHERE type = :type")
+    suspend fun deleteItemsByType(type: String)
 }
