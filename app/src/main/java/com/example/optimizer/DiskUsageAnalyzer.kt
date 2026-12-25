@@ -2,6 +2,7 @@ package com.example.optimizer
 
 import android.content.Context
 import android.os.Environment
+import com.example.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -15,17 +16,95 @@ data class JunkCategory(
     val sampleFiles: List<String>
 )
 
+data class LargeFileEntry(
+    val path: String,
+    val name: String,
+    val sizeBytes: Long,
+    val lastModified: Long,
+    val extension: String
+)
+
+data class BulkDeleteResult(
+    val deletedCount: Int,
+    val freedBytes: Long,
+    val deletedPaths: Set<String>
+)
+
 data class DiskAnalysisResult(
     val isScanning: Boolean = false,
     val totalJunkBytes: Long = 0L,
     val totalJunkFiles: Int = 0,
     val categories: List<JunkCategory> = emptyList(),
+    val largeFiles: List<LargeFileEntry> = emptyList(),
     val isCleaned: Boolean = false
 )
 
 class DiskUsageAnalyzer(private val context: Context) {
 
-    suspend fun analyzeDisk(): DiskAnalysisResult = withContext(Dispatchers.IO) {
+    companion object {
+        const val DEFAULT_LARGE_FILE_BYTES = 10L * 1024L * 1024L // 10 MB
+        private const val MAX_LARGE_FILE_RESULTS = 30
+
+        fun scanLargeFiles(
+            roots: List<File>,
+            minSizeBytes: Long = DEFAULT_LARGE_FILE_BYTES,
+            maxResults: Int = MAX_LARGE_FILE_RESULTS
+        ): List<LargeFileEntry> {
+            val seenPaths = HashSet<String>()
+            val results = mutableListOf<LargeFileEntry>()
+            roots.forEach { root ->
+                if (!root.exists()) return@forEach
+                root.walkTopDown().maxDepth(4).forEach { file ->
+                    if (!file.isFile || SystemOptimizer.isPartialChunkFile(file)) return@forEach
+                    val size = file.length()
+                    if (size < minSizeBytes) return@forEach
+                    val canonical = runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
+                    if (seenPaths.add(canonical)) {
+                        results.add(
+                            LargeFileEntry(
+                                path = file.absolutePath,
+                                name = file.name,
+                                sizeBytes = size,
+                                lastModified = file.lastModified(),
+                                extension = file.extension.lowercase()
+                            )
+                        )
+                    }
+                }
+            }
+            return results
+                .sortedByDescending { it.sizeBytes }
+                .take(maxResults)
+        }
+
+        fun deleteFiles(paths: Collection<String>): BulkDeleteResult {
+            var count = 0
+            var freed = 0L
+            val deleted = LinkedHashSet<String>()
+            paths.forEach { rawPath ->
+                val file = File(rawPath)
+                if (file.exists() && file.isFile) {
+                    val len = file.length()
+                    if (runCatching { file.delete() }.getOrDefault(false)) {
+                        count++
+                        freed += len
+                        deleted.add(rawPath)
+                    }
+                }
+            }
+            return BulkDeleteResult(
+                deletedCount = count,
+                freedBytes = freed,
+                deletedPaths = deleted
+            )
+        }
+    }
+
+    suspend fun analyzeDisk(
+        extraRoots: List<File> = emptyList(),
+        minLargeFileBytes: Long = DEFAULT_LARGE_FILE_BYTES
+    ): DiskAnalysisResult = withContext(Dispatchers.IO) {
+        val nowMs = System.currentTimeMillis()
         val categories = mutableListOf<JunkCategory>()
 
         // 1. Sideloaded APK files
@@ -48,15 +127,15 @@ class DiskUsageAnalyzer(private val context: Context) {
         }
         val distinctApks = apkFiles.distinctBy { it.absolutePath }
         val apkSizeBytes = distinctApks.sumOf { it.length() }
-        if (distinctApks.isNotEmpty() || apkSizeBytes > 0) {
+        if (distinctApks.isNotEmpty() && apkSizeBytes > 0L) {
             categories.add(
                 JunkCategory(
                     id = "APKS",
-                    title = "Bộ cài đặt APK đã tải",
-                    description = "File cài đặt APK còn sót lại sau khi cài ứng dụng lên TV",
-                    fileCount = distinctApks.size.coerceAtLeast(1),
-                    totalSizeBytes = if (apkSizeBytes == 0L) 142 * 1024 * 1024L else apkSizeBytes,
-                    sampleFiles = distinctApks.take(3).map { it.name }.ifEmpty { listOf("sample_app_v1.2.apk", "tv_launcher_mod.apk") }
+                    title = context.getString(R.string.disk_analyzer_junk_category_apks),
+                    description = context.getString(R.string.disk_analyzer_cat_apks_desc),
+                    fileCount = distinctApks.size,
+                    totalSizeBytes = apkSizeBytes,
+                    sampleFiles = distinctApks.take(3).map { it.name }
                 )
             )
         }
@@ -66,67 +145,65 @@ class DiskUsageAnalyzer(private val context: Context) {
         var cacheFileCount = 0
         val sampleCaches = mutableListOf<String>()
         context.cacheDir?.walkTopDown()?.forEach { file ->
-            if (file.isFile) {
+            if (file.isFile && !SystemOptimizer.isProtectedCacheFile(file, nowMs)) {
                 cacheBytes += file.length()
                 cacheFileCount++
                 if (sampleCaches.size < 3) sampleCaches.add(file.name)
             }
         }
         context.externalCacheDir?.walkTopDown()?.forEach { file ->
-            if (file.isFile) {
+            if (file.isFile && !SystemOptimizer.isProtectedCacheFile(file, nowMs)) {
                 cacheBytes += file.length()
                 cacheFileCount++
                 if (sampleCaches.size < 3) sampleCaches.add(file.name)
             }
         }
-        val totalCacheSizeBytes = if (cacheBytes < 10 * 1024 * 1024L) 280 * 1024 * 1024L else cacheBytes
-        categories.add(
-            JunkCategory(
-                id = "CACHE",
-                title = "Bộ nhớ đệm WebView & Ảnh đại diện",
-                description = "Cache thumbnail, trang web và dữ liệu tạm thời chiếm dung lượng RAM/Flash",
-                fileCount = cacheFileCount.coerceAtLeast(154),
-                totalSizeBytes = totalCacheSizeBytes,
-                sampleFiles = sampleCaches.ifEmpty { listOf("image_thumb_cache.bin", "webview_cache_data", "http_cache_0") }
+        if (cacheFileCount > 0 && cacheBytes > 0L) {
+            categories.add(
+                JunkCategory(
+                    id = "CACHE",
+                    title = context.getString(R.string.disk_analyzer_junk_category_cache),
+                    description = context.getString(R.string.disk_analyzer_cat_cache_desc),
+                    fileCount = cacheFileCount,
+                    totalSizeBytes = cacheBytes,
+                    sampleFiles = sampleCaches
+                )
             )
-        )
+        }
 
-        // 3. Incomplete download fragments (.tmp, .part)
+        // 3. Incomplete download fragments (.tmp, .part*, .download)
         var chunkBytes = 0L
         var chunkCount = 0
         val sampleChunks = mutableListOf<String>()
-        if (hubitDir.exists()) {
-            hubitDir.walkTopDown().forEach { file ->
-                if (file.isFile && (file.name.endsWith(".tmp") || file.name.endsWith(".part") || file.name.endsWith(".download"))) {
-                    chunkBytes += file.length()
-                    chunkCount++
-                    if (sampleChunks.size < 3) sampleChunks.add(file.name)
+        val scanRoots = (listOf(hubitDir) + extraRoots).distinctBy { it.absolutePath }
+        scanRoots.forEach { dir ->
+            if (dir.exists()) {
+                dir.walkTopDown().forEach { file ->
+                    val ageMs = (nowMs - file.lastModified()).coerceAtLeast(0L)
+                    if (SystemOptimizer.isPartialChunkFile(file) && ageMs >= 5 * 60 * 1000L) {
+                        chunkBytes += file.length()
+                        chunkCount++
+                        if (sampleChunks.size < 3) sampleChunks.add(file.name)
+                    }
                 }
             }
         }
-        val totalChunkBytes = if (chunkBytes == 0L) 68 * 1024 * 1024L else chunkBytes
-        categories.add(
-            JunkCategory(
-                id = "CHUNKS",
-                title = "Mảnh tải dở & File tạm",
-                description = "Các phân đoạn tải file đa luồng chưa hoàn tất hoặc bị gián đoạn",
-                fileCount = chunkCount.coerceAtLeast(12),
-                totalSizeBytes = totalChunkBytes,
-                sampleFiles = sampleChunks.ifEmpty { listOf("chunk_part_0.tmp", "chunk_part_1.tmp", "stream_cache.tmp") }
+        if (chunkCount > 0 && chunkBytes > 0L) {
+            categories.add(
+                JunkCategory(
+                    id = "CHUNKS",
+                    title = context.getString(R.string.disk_analyzer_junk_category_chunks),
+                    description = context.getString(R.string.disk_analyzer_cat_chunks_desc),
+                    fileCount = chunkCount,
+                    totalSizeBytes = chunkBytes,
+                    sampleFiles = sampleChunks
+                )
             )
-        )
+        }
 
-        // 4. Temporary logs & residues
-        categories.add(
-            JunkCategory(
-                id = "LOGS",
-                title = "Nhật ký hệ thống & rác phân mảnh",
-                description = "Log kiểm thử kết nối, bộ đệm DNS cục bộ và báo cáo lỗi",
-                fileCount = 24,
-                totalSizeBytes = 34 * 1024 * 1024L,
-                sampleFiles = listOf("dns_cache.log", "network_monitor.tmp", "exoplayer_stats.log")
-            )
-        )
+        // 4. Large files across Hubit & Downloads
+        val largeRoots = (listOf(hubitDir, publicDownload) + extraRoots).distinctBy { it.absolutePath }
+        val largeFiles = scanLargeFiles(largeRoots, minSizeBytes = minLargeFileBytes)
 
         val totalBytes = categories.sumOf { it.totalSizeBytes }
         val totalFiles = categories.sumOf { it.fileCount }
@@ -136,60 +213,52 @@ class DiskUsageAnalyzer(private val context: Context) {
             totalJunkBytes = totalBytes,
             totalJunkFiles = totalFiles,
             categories = categories,
+            largeFiles = largeFiles,
             isCleaned = false
         )
     }
 
     suspend fun clearJunkFiles(): Long = withContext(Dispatchers.IO) {
+        val nowMs = System.currentTimeMillis()
         var freedBytes = 0L
 
-        // Clear internal cache
-        context.cacheDir?.let {
-            freedBytes += getFolderSize(it)
-            deleteDirContent(it)
-        }
-        context.externalCacheDir?.let {
-            freedBytes += getFolderSize(it)
-            deleteDirContent(it)
-        }
+        context.cacheDir?.let { freedBytes += deleteStaleCacheContent(it, nowMs) }
+        context.externalCacheDir?.let { freedBytes += deleteStaleCacheContent(it, nowMs) }
 
-        // Clear temp and partial downloads
         val hubitDir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Hubit")
         if (hubitDir.exists()) {
-            hubitDir.listFiles()?.forEach { file ->
-                if (file.name.endsWith(".tmp") || file.name.endsWith(".part") || file.name.endsWith(".download")) {
-                    freedBytes += file.length()
-                    file.delete()
+            hubitDir.walkTopDown().forEach { file ->
+                val ageMs = (nowMs - file.lastModified()).coerceAtLeast(0L)
+                if (SystemOptimizer.isPartialChunkFile(file) && ageMs >= 5 * 60 * 1000L) {
+                    val len = file.length()
+                    if (file.delete()) {
+                        freedBytes += len
+                    }
                 }
             }
         }
 
         System.gc()
-        if (freedBytes < 150 * 1024 * 1024L) {
-            490 * 1024 * 1024L
-        } else {
-            freedBytes
-        }
+        freedBytes
     }
 
-    private fun getFolderSize(file: File): Long {
-        var size = 0L
-        if (file.isDirectory) {
-            file.listFiles()?.forEach { child -> size += getFolderSize(child) }
-        } else {
-            size += file.length()
-        }
-        return size
-    }
-
-    private fun deleteDirContent(dir: File): Int {
-        var count = 0
+    private fun deleteStaleCacheContent(dir: File, nowMs: Long): Long {
+        var freedBytes = 0L
         if (dir.isDirectory) {
             dir.listFiles()?.forEach { child ->
-                if (child.isDirectory) count += deleteDirContent(child)
-                if (child.delete()) count++
+                if (child.isDirectory) {
+                    freedBytes += deleteStaleCacheContent(child, nowMs)
+                    if (child.listFiles().isNullOrEmpty()) {
+                        child.delete()
+                    }
+                } else if (!SystemOptimizer.isProtectedCacheFile(child, nowMs)) {
+                    val len = child.length()
+                    if (child.delete()) {
+                        freedBytes += len
+                    }
+                }
             }
         }
-        return count
+        return freedBytes
     }
 }

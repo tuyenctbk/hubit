@@ -1,5 +1,7 @@
 package com.example.network
 
+import android.content.Context
+import com.example.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.apache.commons.net.ftp.FTP
@@ -12,7 +14,7 @@ import java.time.Duration
 data class NetworkShareConfig(
     val id: String = java.util.UUID.randomUUID().toString(),
     val name: String,
-    val protocol: String = "FTP", // FTP or SMB
+    val protocol: String = "FTP",
     val host: String,
     val port: Int = 21,
     val username: String = "",
@@ -31,10 +33,25 @@ data class NetworkFileItem(
     val port: Int
 )
 
-class NetworkShareManager {
+data class NetworkTransferState(
+    val fileName: String,
+    val progressPercent: Int, // -1 for indeterminate
+    val isStreaming: Boolean
+)
+
+class NetworkShareManager(private val context: Context? = null) {
+
+    private fun errLogin(): String =
+        context?.getString(R.string.network_err_login) ?: "FTP login failed. Check username and password."
+
+    private fun errDirNotFound(path: String): String =
+        context?.getString(R.string.network_err_dir_not_found, path) ?: "Directory not found: $path"
+
+    private fun errDownloadFailed(): String =
+        context?.getString(R.string.network_err_download_failed) ?: "Failed to download file from FTP server."
 
     /**
-     * Test connection and list files from FTP server
+     * Connect and list files from an FTP server at [currentPath].
      */
     suspend fun listFtpFiles(config: NetworkShareConfig, currentPath: String): Result<List<NetworkFileItem>> =
         withContext(Dispatchers.IO) {
@@ -49,18 +66,24 @@ class NetworkShareManager {
 
                 if (!loginSuccess) {
                     ftp.disconnect()
-                    return@withContext Result.failure(Exception("Đăng nhập FTP thất bại. Vui lòng kiểm tra tên người dùng/mật khẩu."))
+                    return@withContext Result.failure(Exception(errLogin()))
                 }
 
                 ftp.enterLocalPassiveMode()
                 ftp.setFileType(FTP.BINARY_FILE_TYPE)
 
                 val targetPath = if (currentPath.isBlank()) config.basePath.ifBlank { "/" } else currentPath
-                ftp.changeWorkingDirectory(targetPath)
+                val changed = ftp.changeWorkingDirectory(targetPath)
+                if (!changed) {
+                    ftp.logout()
+                    ftp.disconnect()
+                    return@withContext Result.failure(Exception(errDirNotFound(targetPath)))
+                }
 
-                val files: Array<FTPFile> = ftp.listFiles(targetPath) ?: emptyArray()
+                val files: Array<FTPFile> = ftp.listFiles() ?: emptyArray()
                 val items = files.filter { it.name != "." && it.name != ".." }.map { file ->
-                    val fullPath = if (targetPath.endsWith("/")) "$targetPath${file.name}" else "$targetPath/${file.name}"
+                    val normalizedBase = if (targetPath.endsWith("/")) targetPath else "$targetPath/"
+                    val fullPath = "$normalizedBase${file.name}"
                     NetworkFileItem(
                         name = file.name,
                         path = fullPath,
@@ -85,37 +108,133 @@ class NetworkShareManager {
         }
 
     /**
-     * Download or buffer a network file to a local cache location for ExoPlayer streaming
+     * Buffer a remote FTP media file to cache for ExoPlayer playback with progress updates.
      */
     suspend fun prepareMediaForStreaming(
         config: NetworkShareConfig,
         item: NetworkFileItem,
-        cacheDir: File
+        cacheDir: File,
+        onProgress: (Int) -> Unit = {}
     ): Result<String> = withContext(Dispatchers.IO) {
+        pruneOldStreamCache(cacheDir)
+        val safeName = item.name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        val localFile = File(cacheDir, "stream_${System.currentTimeMillis()}_$safeName")
+        retrieveWithProgress(config, item, localFile, onProgress)
+    }
+
+    /**
+     * Download a remote FTP file permanently into the user's Hub download directory with progress updates.
+     */
+    suspend fun downloadFtpFile(
+        config: NetworkShareConfig,
+        item: NetworkFileItem,
+        destDir: File,
+        onProgress: (Int) -> Unit = {}
+    ): Result<File> = withContext(Dispatchers.IO) {
+        if (!destDir.exists()) destDir.mkdirs()
+        val safeName = item.name.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        val localFile = uniqueDestFile(destDir, safeName)
+        retrieveWithProgress(config, item, localFile, onProgress).map { File(it) }
+    }
+
+    private fun retrieveWithProgress(
+        config: NetworkShareConfig,
+        item: NetworkFileItem,
+        localFile: File,
+        onProgress: (Int) -> Unit
+    ): Result<String> {
         val ftp = FTPClient()
         try {
             ftp.connectTimeout = 10000
-            ftp.dataTimeout = Duration.ofMillis(15000)
+            ftp.dataTimeout = Duration.ofMillis(20000)
             ftp.connect(config.host, config.port)
             val user = config.username.ifBlank { "anonymous" }
             val pass = config.password.ifBlank { "anonymous" }
-            ftp.login(user, pass)
+            if (!ftp.login(user, pass)) {
+                ftp.disconnect()
+                return Result.failure(Exception(errLogin()))
+            }
             ftp.enterLocalPassiveMode()
             ftp.setFileType(FTP.BINARY_FILE_TYPE)
 
-            val localFile = File(cacheDir, "stream_${System.currentTimeMillis()}_${item.name}")
-            FileOutputStream(localFile).use { output ->
-                ftp.retrieveFile(item.path, output)
+            val totalBytes = item.size
+            var downloadedBytes = 0L
+            var lastReported = -2
+
+            val inputStream = ftp.retrieveFileStream(item.path)
+            if (inputStream == null) {
+                ftp.logout()
+                ftp.disconnect()
+                return Result.failure(Exception(errDownloadFailed()))
             }
 
+            if (totalBytes <= 0L) {
+                onProgress(-1)
+            } else {
+                onProgress(0)
+            }
+
+            inputStream.use { input ->
+                FileOutputStream(localFile).use { output ->
+                    val buffer = ByteArray(32768)
+                    var read: Int
+                    while (input.read(buffer).also { read = it } != -1) {
+                        output.write(buffer, 0, read)
+                        downloadedBytes += read
+                        if (totalBytes > 0L) {
+                            val pct = ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 99)
+                            if (pct != lastReported) {
+                                lastReported = pct
+                                onProgress(pct)
+                            }
+                        }
+                    }
+                    output.flush()
+                }
+            }
+
+            val completed = ftp.completePendingCommand()
             ftp.logout()
             ftp.disconnect()
-            Result.success(localFile.absolutePath)
+
+            if (!completed || !localFile.exists() || localFile.length() == 0L) {
+                localFile.delete()
+                return Result.failure(Exception(errDownloadFailed()))
+            }
+            onProgress(100)
+            return Result.success(localFile.absolutePath)
         } catch (e: Exception) {
+            if (localFile.exists()) localFile.delete()
             try {
                 if (ftp.isConnected) ftp.disconnect()
             } catch (_: Exception) {}
-            Result.failure(e)
+            return Result.failure(e)
+        }
+    }
+
+    private fun uniqueDestFile(dir: File, fileName: String): File {
+        val candidate = File(dir, fileName)
+        if (!candidate.exists()) return candidate
+        val dot = fileName.lastIndexOf('.')
+        val base = if (dot > 0) fileName.substring(0, dot) else fileName
+        val ext = if (dot > 0) fileName.substring(dot) else ""
+        var index = 1
+        while (true) {
+            val next = File(dir, "$base ($index)$ext")
+            if (!next.exists()) return next
+            index++
+        }
+    }
+
+    private fun pruneOldStreamCache(cacheDir: File) {
+        runCatching {
+            val cutoff = System.currentTimeMillis() - 30 * 60 * 1000L
+            cacheDir.listFiles { f -> f.isFile && f.name.startsWith("stream_") }
+                ?.forEach { file ->
+                    if (file.lastModified() < cutoff) {
+                        file.delete()
+                    }
+                }
         }
     }
 }

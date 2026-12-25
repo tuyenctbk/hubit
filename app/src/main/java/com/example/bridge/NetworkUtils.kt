@@ -30,7 +30,7 @@ object NetworkUtils {
         } catch (e: Exception) {
             e.printStackTrace()
         }
-        return "192.168.1.105" // Fallback IP for preview display
+        return ""
     }
 
     fun isWifiConnected(context: Context): Boolean {

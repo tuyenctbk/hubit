@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Privacy Policy - Hubit! for Android TV</title>
+    <title>Privacy Policy - Hubit! for Android TV &amp; Android</title>
     <style>
         :root {
             --bg-color: #0f172a;
@@ -37,7 +37,7 @@
         }
 
         .container {
-            max-width: 800px;
+            max-width: 820px;
             margin: 0 auto;
             background-color: var(--card-bg);
             padding: 36px 40px;
@@ -89,13 +89,6 @@
             padding-bottom: 6px;
         }
 
-        h3 {
-            font-size: 16px;
-            margin-top: 18px;
-            margin-bottom: 8px;
-            color: var(--text-primary);
-        }
-
         p, li {
             font-size: 15px;
             color: var(--text-secondary);
@@ -108,7 +101,7 @@
         }
 
         li {
-            margin-bottom: 6px;
+            margin-bottom: 8px;
         }
 
         .badge {
@@ -153,62 +146,60 @@
                 <span class="logo-badge">Hubit!</span>
             </div>
             <h1>Privacy Policy</h1>
-            <div class="effective-date">Effective Date: September 5, 2026 | Last Updated: September 5, 2026</div>
+            <div class="effective-date">Effective Date: December 24, 2026 | Last Updated: December 24, 2026</div>
         </div>
 
         <div class="highlight-box">
-            <p><strong>Summary:</strong> Hubit! is an offline-first, local network utility for Android TV. We do not collect, store, transmit, or sell your personal data or file contents to external cloud servers. All file transfers, clipboard synchronization, and media management remain strictly on your local private Wi-Fi network.</p>
+            <p><strong>Summary:</strong> Hubit! is an offline-first, local network utility for Android TV, Google TV, and Android devices. We do not collect, store, transmit, or sell your personal data or file contents to our servers. File transfers, web bridge previews, FTP/SMB connections, and media management happen directly on your device or local Wi-Fi network.</p>
         </div>
 
         <h2>1. Introduction</h2>
-        <p>This Privacy Policy explains how <strong>Hubit! ("we", "our", or "the application")</strong> handles your information when you use our Android TV application. We are committed to protecting your privacy and ensuring transparency in all our functionalities.</p>
+        <p>This Privacy Policy explains how <strong>Hubit! ("we", "our", or "the application")</strong> handles your information when you use our application on Android TV, Google TV, phones, or tablets. We build with privacy-by-design and keep all user data strictly under your control.</p>
 
         <h2>2. Data Collection and Usage</h2>
-        <p>Hubit! operates under strict privacy-by-design principles:</p>
+        <p>Hubit! operates without user accounts or developer-hosted cloud storage:</p>
         <ul>
-            <li><strong>No Personal Data Collection:</strong> We do not collect names, email addresses, phone numbers, location data, or device identifiers.</li>
-            <li><strong>No External Server Uploads:</strong> Files, URLs, IPTV playlists, and clipboard texts transferred through The Bridge or The Fetcher are processed locally on your device or across your local Wi-Fi network (LAN) only.</li>
-            <li><strong>No Analytics or Ad Tracking:</strong> Hubit! does not embed third-party advertising SDKs, behavioral analytics trackers, or user profiling trackers.</li>
+            <li><strong>No Personal Data Collection:</strong> We do not collect names, email addresses, phone numbers, precise location data, contacts, or advertising identifiers.</li>
+            <li><strong>No Developer Server Uploads:</strong> Files, URLs, clipboard text, IPTV playlists, bookmarks, and FTP/SMB share details are stored locally on your device. Outbound connections occur only to the URLs, media streams, or local network servers that you explicitly open or add.</li>
+            <li><strong>No Advertising or Behavioral Tracking SDKs:</strong> Hubit! contains no third-party ad networks, behavioral analytics trackers, or cross-app profiling SDKs.</li>
         </ul>
 
         <h2>3. Device Permissions and How They Are Used</h2>
-        <p>To provide file management, download acceleration, and local transfer capabilities on Android TV, Hubit! requests only necessary system permissions:</p>
+        <p>Hubit! requests only the system permissions needed for its file, download, media, and app-management tools:</p>
         <ul>
-            <li><span class="badge">INTERNET / ACCESS_NETWORK_STATE</span> Used exclusively to connect to the URLs you explicitly choose to download via The Fetcher, load user-provided IPTV playlists, and host the local Web Bridge server on your local Wi-Fi router.</li>
-            <li><span class="badge">READ / WRITE EXTERNAL STORAGE</span> (or MANAGE_EXTERNAL_STORAGE on supported Android TV OS versions) Used strictly to save downloaded files, APK packages, videos, and music into your designated storage partition or USB drives, and to display your TV file browser.</li>
-            <li><span class="badge">REQUEST_INSTALL_PACKAGES</span> Used only when you initiate the installation of an APK application package downloaded or transferred to your TV.</li>
-            <li><span class="badge">FOREGROUND_SERVICE</span> Used to maintain active multi-thread download jobs and optional scheduled memory maintenance tasks in the background without unexpected interruption.</li>
+            <li><span class="badge">INTERNET / ACCESS_NETWORK_STATE / ACCESS_WIFI_STATE</span> Used to host the local Web Bridge server on your Wi-Fi network, connect to local FTP/SMB shares you configure, load websites and M3U/M3U8 IPTV streams you open, and download files via the Download Manager.</li>
+            <li><span class="badge">STORAGE / READ_MEDIA_VIDEO / READ_MEDIA_AUDIO / READ_MEDIA_IMAGES</span> (including <code>READ_EXTERNAL_STORAGE</code> / <code>WRITE_EXTERNAL_STORAGE</code> on older Android versions) Used strictly to browse, organize, preview, compress (ZIP), clean up large files, and save downloads in local folders or attached USB drives.</li>
+            <li><span class="badge">REQUEST_INSTALL_PACKAGES / QUERY_ALL_PACKAGES / REQUEST_DELETE_PACKAGES</span> Used exclusively for the Sideload App Manager so you can view installed/sideloaded apps, launch hidden apps on Android TV, install downloaded APK packages, and uninstall apps you choose to remove.</li>
+            <li><span class="badge">FOREGROUND_SERVICE / FOREGROUND_SERVICE_DATA_SYNC / POST_NOTIFICATIONS</span> Used to keep active multi-thread downloads running reliably in the background and display interactive download progress notifications (Pause, Resume, Retry, Cancel).</li>
         </ul>
 
-        <h2>4. The Bridge (Local Web Service)</h2>
-        <p>When you enable The Bridge feature, Hubit! launches a lightweight HTTP web server embedded directly on your Android TV device:</p>
+        <h2>4. The Bridge (Local Web Server &amp; Security)</h2>
+        <p>When you start The Bridge, Hubit! runs an HTTP server locally on your device:</p>
         <ul>
-            <li>The server is accessible only by devices connected to the same local Wi-Fi or LAN subnet.</li>
-            <li>No traffic is routed through external relay servers or public internet proxies.</li>
-            <li>Clipboard text and uploaded files sent from your phone or PC are written directly to your local Android TV storage.</li>
+            <li>The dashboard is reachable only by devices on your local Wi-Fi or LAN subnet via IP address or QR code.</li>
+            <li>You can enable an optional 4-digit PIN lock on The Bridge; repeated wrong PIN entries automatically trigger a temporary lockout to protect local access.</li>
+            <li>In-browser media previews, batch ZIP downloads, clipboard text sharing, and optional Web Remote navigation happen directly between your browser and your device without external relays.</li>
         </ul>
 
-        <h2>5. Data Retention &amp; User Control</h2>
-        <p>All data saved by Hubit! (such as download history, clipboard logs, and IPTV channel bookmarks) is stored locally within the application database. You have full control at all times to:</p>
+        <h2>5. Backups, FTP/SMB Credentials &amp; User Control</h2>
+        <p>Saved settings, FTP/SMB server credentials, IPTV channels, bookmarks, browser history, and download records reside locally on your device. If you export a JSON backup file in Settings, please note that exported backups preserve your configuration (including saved FTP/SMB host credentials and IPTV URLs) in plain JSON so they can be restored; store exported backup files in a trusted location. At any time, you can:</p>
         <ul>
-            <li>Clear download history and tasks.</li>
-            <li>Delete clipboard history logs.</li>
-            <li>Delete residual APK installation packages via the 1-Click Cleaner.</li>
-            <li>Reset all application settings and data via Settings &gt; Reset Application Data.</li>
-            <li>Uninstall the application at any time to automatically erase all application data.</li>
+            <li>Clear download tasks, browser history, bookmarks, or saved FTP/SMB servers inside the app.</li>
+            <li>Enable or disable the built-in browser AdBlocker or clear residual APK files and large files in Cleaner &gt; Storage Analyzer.</li>
+            <li>Reset application data in Settings or uninstall Hubit! to remove all local app data.</li>
         </ul>
 
         <h2>6. Children's Privacy</h2>
-        <p>Hubit! does not target children under the age of 13 and does not knowingly collect any personal identifiable information from children or any other users.</p>
+        <p>Hubit! is not directed to children under the age of 13 and does not knowingly collect personal information from children or any other users.</p>
 
         <h2>7. Google Play Policy Compliance</h2>
-        <p>Hubit! adheres to the Google Play Developer Program Policies, including the User Data Policy, Permissions Policy, and Family Policies. The application requests only permissions essential for its core utility features and does not perform hidden background tracking.</p>
+        <p>Hubit! complies with Google Play Developer Program Policies, including the User Data, Permissions, and Package Visibility policies. Every permission is tied directly to visible user-initiated utilities.</p>
 
         <h2>8. Changes to This Privacy Policy</h2>
-        <p>We may update this Privacy Policy from time to time. Any changes will be reflected with an updated "Last Updated" date at the top of this document. We encourage you to review this policy periodically.</p>
+        <p>We may update this Privacy Policy as features evolve. Updates take effect when published with a revised "Last Updated" date at the top of this page.</p>
 
         <h2>9. Contact Us</h2>
-        <p>If you have any questions, suggestions, or concerns regarding this Privacy Policy or the security of Hubit!, please contact our developer team at:</p>
+        <p>If you have questions or concerns about this Privacy Policy or Hubit!, please contact us:</p>
         <p><strong>Email:</strong> <a href="mailto:tuyenctbk@gmail.com" style="color: var(--accent-cyan); text-decoration: none;">tuyenctbk@gmail.com</a></p>
 
         <div class="footer">

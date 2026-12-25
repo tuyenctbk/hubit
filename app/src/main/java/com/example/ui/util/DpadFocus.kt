@@ -26,15 +26,18 @@ import com.example.ui.theme.CyanPrimary
 
 /**
  * Reusable D-Pad focus modifier for Android TV remote navigation.
- * Highlights focused elements with a glowing border and subtle spring bounce scale animation (1.05x),
- * provides visual feedback via elevation and border, and handles D-Pad Center / Enter key triggers.
+ *
+ * - Pass [onClick] ONLY on non-interactive containers (e.g. Card, Row, Box) that should become clickable + focusable.
+ * - On composables that already handle click/focus (Button, IconButton, Surface(onClick=...), FilterChip,
+ *   NavigationBarItem, NavigationRailItem), omit [onClick] so we do NOT create duplicate focus targets or
+ *   double click handlers; we track [focusState.hasFocus] to highlight the focused child cleanly.
  */
 @Composable
 fun Modifier.dpadFocusable(
     shape: CornerBasedShape = RoundedCornerShape(12.dp),
     focusedBorderColor: Color = CyanPrimary,
     focusedBorderWidth: Dp = 2.5.dp,
-    scaleOnFocus: Float = 1.05f,
+    scaleOnFocus: Float = 1.04f,
     onClick: (() -> Unit)? = null,
     onFocusChange: ((Boolean) -> Unit)? = null
 ): Modifier {
@@ -50,10 +53,10 @@ fun Modifier.dpadFocusable(
 
     var modifier = this
         .onFocusChanged { focusState ->
-            isFocused = focusState.isFocused
-            onFocusChange?.invoke(focusState.isFocused)
+            val nowFocused = if (onClick != null) focusState.isFocused else focusState.hasFocus
+            isFocused = nowFocused
+            onFocusChange?.invoke(nowFocused)
         }
-        .focusable()
         .scale(scale)
 
     if (isFocused) {
@@ -63,12 +66,11 @@ fun Modifier.dpadFocusable(
     }
 
     if (onClick != null) {
-        modifier = modifier
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick
-            )
+        modifier = modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = onClick
+        )
     }
 
     return modifier

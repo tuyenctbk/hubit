@@ -3,31 +3,89 @@ package com.example.bridge
 import android.content.Context
 import android.os.Environment
 import android.util.Log
+import com.example.data.db.ClipboardEntity
+import com.example.data.db.HubItemEntity
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.RandomAccessFile
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
+import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+private data class PinAttemptState(
+    val failures: Int = 0,
+    val lockedUntilMs: Long = 0L
+)
 
 class LocalWebDashboardServer(
     private val context: Context,
-    private val port: Int = 8080,
+    val port: Int = 8080,
+    private val downloadDirProvider: () -> File = {
+        File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Hubit").also {
+            if (!it.exists()) it.mkdirs()
+        }
+    },
+    private val autoCategorizeProvider: () -> Boolean = { true },
+    private val hubItemsProvider: () -> List<HubItemEntity> = { emptyList() },
+    private val clipboardProvider: () -> List<ClipboardEntity> = { emptyList() },
+    private val pinProvider: () -> String? = { null },
     private val onFileReceived: (fileName: String, filePath: String, fileSize: Long) -> Unit,
     private val onUrlReceived: (url: String) -> Unit,
     private val onClipboardReceived: (text: String) -> Unit,
-    private val onRemoteKey: (key: String) -> Unit
+    private val onRemoteKey: (key: String) -> Unit,
+    private val onDeleteFile: (id: Int) -> Boolean = { false },
+    private val onDeleteClipboard: (id: Int) -> Unit = {},
+    private val onClearClipboard: () -> Unit = {}
 ) {
     private var serverSocket: ServerSocket? = null
     private var executor = Executors.newFixedThreadPool(8)
+    private val pinAttempts = ConcurrentHashMap<String, PinAttemptState>()
 
     @Volatile
     var isRunning = false
         private set
+
+    companion object {
+        private const val MAX_HEADER_BYTES = 65536 // 64 KB
+        private const val MAX_BODY_BYTES = 2 * 1024 * 1024 // 2 MB for non-upload payloads
+        private const val MAX_PIN_ATTEMPTS = 5
+        private const val PIN_LOCKOUT_MS = 60_000L
+
+        internal fun parseByteRange(rangeHeader: String?, fileLength: Long): LongRange? {
+            if (rangeHeader.isNullOrBlank() || fileLength <= 0L) return null
+            val trimmed = rangeHeader.trim()
+            if (!trimmed.startsWith("bytes=", ignoreCase = true)) return null
+            val spec = trimmed.substringAfter("bytes=", "").substringBefore(",").trim()
+            val dash = spec.indexOf('-')
+            if (dash < 0) return null
+            val startStr = spec.substring(0, dash).trim()
+            val endStr = spec.substring(dash + 1).trim()
+
+            return if (startStr.isEmpty()) {
+                val suffix = endStr.toLongOrNull() ?: return null
+                if (suffix <= 0L) return null
+                val start = (fileLength - suffix).coerceAtLeast(0L)
+                start until fileLength
+            } else {
+                val start = startStr.toLongOrNull() ?: return null
+                val end = if (endStr.isEmpty()) fileLength - 1L else (endStr.toLongOrNull() ?: return null)
+                if (start < 0L || start >= fileLength || end < start) return null
+                start..end.coerceAtMost(fileLength - 1L)
+            }
+        }
+    }
 
     fun start() {
         if (isRunning) return
@@ -62,7 +120,7 @@ class LocalWebDashboardServer(
             executor.shutdownNow()
             executor = Executors.newFixedThreadPool(8)
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e("HubitServer", "Error stopping server", e)
         }
     }
 
@@ -72,20 +130,19 @@ class LocalWebDashboardServer(
                 val input = BufferedInputStream(s.getInputStream())
                 val output = s.getOutputStream()
 
-                // Read HTTP Header bytes up to \r\n\r\n
                 val headerBytes = readHeaderBytes(input) ?: return
                 val headerText = String(headerBytes, Charsets.UTF_8)
                 val lines = headerText.split("\r\n")
                 if (lines.isEmpty()) return
 
-                val firstLine = lines[0]
-                val parts = firstLine.split(" ")
+                val parts = lines[0].split(" ")
                 if (parts.size < 2) return
 
                 val method = parts[0].uppercase()
-                val path = parts[1]
+                val rawTarget = parts[1]
+                val path = rawTarget.substringBefore("?")
+                val query = rawTarget.substringAfter("?", "")
 
-                // Parse headers
                 val headers = mutableMapOf<String, String>()
                 for (i in 1 until lines.size) {
                     val line = lines[i]
@@ -100,60 +157,77 @@ class LocalWebDashboardServer(
 
                 if (method == "OPTIONS") {
                     sendHeaders(output, 200, "text/plain", 0)
+                    output.flush()
                     return
                 }
 
+                val requiredPin = pinProvider()?.trim()?.takeIf { it.isNotEmpty() }
+                val queryParams = parseQueryParams(query)
+
                 when {
                     method == "GET" && (path == "/" || path.startsWith("/index")) -> {
-                        val html = getWebDashboardHtml()
+                        val acceptLang = headers["accept-language"]?.lowercase() ?: ""
+                        val defaultLang = if (acceptLang.startsWith("vi") || acceptLang.contains(",vi")) "vi" else "en"
+                        val html = BridgeWebTemplate.getWebDashboardHtml(defaultLang, pinRequired = requiredPin != null)
                         val bytes = html.toByteArray(Charsets.UTF_8)
-                        sendHeaders(output, 200, "text/html; charset=utf-8", bytes.size.toLong())
+                        val providedQueryPin = queryParams["pin"]
+                        val setCookiePin = if (requiredPin != null && providedQueryPin != null && pinMatches(requiredPin, providedQueryPin)) {
+                            providedQueryPin
+                        } else null
+                        sendHtmlHeadersWithOptionalCookie(output, bytes.size.toLong(), setCookiePin)
                         output.write(bytes)
                         output.flush()
                     }
                     method == "GET" && (path == "/favicon.ico" || path == "/favicon.svg") -> {
-                        val svg = getFaviconSvg()
+                        val svg = BridgeWebTemplate.getFaviconSvg()
                         val bytes = svg.toByteArray(Charsets.UTF_8)
                         sendHeaders(output, 200, "image/svg+xml", bytes.size.toLong())
                         output.write(bytes)
                         output.flush()
                     }
-                    method == "POST" && path == "/api/upload" -> {
-                        handleUpload(headers, input, output)
+                    method == "POST" && path == "/api/auth" -> handleAuth(s, requiredPin, headers, input, output)
+                    path.startsWith("/api/") && requiredPin != null && !isAuthorized(requiredPin, headers, queryParams) -> {
+                        val unauth = JSONObject()
+                            .put("error", "PIN required")
+                            .put("pinRequired", true)
+                            .toString()
+                        sendJsonResponse(output, 401, unauth)
                     }
-                    method == "POST" && path == "/api/url" -> {
-                        val body = readBodyString(headers, input)
-                        val url = parsePayloadValue(body, "url")
-                        if (url.isNotEmpty()) {
-                            onUrlReceived(url)
-                            sendJsonResponse(output, 200, """{"status":"success","url":"$url"}""")
-                        } else {
-                            sendJsonResponse(output, 400, """{"status":"error","message":"Empty URL"}""")
+                    method == "GET" && path == "/api/status" -> {
+                        val json = JSONObject()
+                            .put("status", "ok")
+                            .put("running", isRunning)
+                            .put("port", port)
+                            .put("pinRequired", requiredPin != null)
+                            .put("filesCount", hubItemsProvider().size)
+                            .put("clipboardCount", clipboardProvider().size)
+                        sendJsonResponse(output, 200, json.toString())
+                    }
+                    method == "GET" && path == "/api/files" -> handleListFiles(output)
+                    method == "GET" && path == "/api/download" -> handleFileDownload(headers, queryParams, output)
+                    method == "GET" && path == "/api/download-zip" -> {
+                        val ids = parseIdsParam(queryParams["ids"])
+                        handleBatchZipDownload(ids, output)
+                    }
+                    method == "POST" && path == "/api/download-zip" -> {
+                        val body = readBodyString(headers, input) ?: run {
+                            sendJsonResponse(output, 413, errorJson("Payload too large"))
+                            return
                         }
+                        val ids = runCatching {
+                            val arr = JSONObject(body).optJSONArray("ids") ?: JSONArray()
+                            (0 until arr.length()).mapNotNull { idx -> arr.optInt(idx, -1).takeIf { it > 0 } }
+                        }.getOrDefault(emptyList())
+                        handleBatchZipDownload(ids, output)
                     }
-                    method == "POST" && path == "/api/clipboard" -> {
-                        val body = readBodyString(headers, input)
-                        val text = parsePayloadValue(body, "text")
-                        if (text.isNotEmpty()) {
-                            onClipboardReceived(text)
-                            sendJsonResponse(output, 200, """{"status":"success","text":"$text"}""")
-                        } else {
-                            sendJsonResponse(output, 400, """{"status":"error","message":"Empty text"}""")
-                        }
-                    }
-                    method == "POST" && path == "/api/remote" -> {
-                        val body = readBodyString(headers, input)
-                        val key = parsePayloadValue(body, "key")
-                        if (key.isNotEmpty()) {
-                            onRemoteKey(key)
-                            sendJsonResponse(output, 200, """{"status":"success","key":"$key"}""")
-                        } else {
-                            sendJsonResponse(output, 400, """{"status":"error","message":"Empty key"}""")
-                        }
-                    }
-                    else -> {
-                        sendJsonResponse(output, 404, """{"status":"error","message":"Not found"}""")
-                    }
+                    method == "GET" && path == "/api/clipboard" -> handleListClipboard(output)
+                    method == "POST" && path == "/api/upload" -> handleUpload(headers, input, output)
+                    method == "POST" && path == "/api/url" -> handleUrlSubmit(headers, input, output)
+                    method == "POST" && path == "/api/clipboard" -> handleClipboardSubmit(headers, input, output)
+                    method == "POST" && path == "/api/files/delete" -> handleFileDelete(headers, input, output)
+                    method == "POST" && path == "/api/clipboard/delete" -> handleClipboardDelete(headers, input, output)
+                    method == "POST" && path == "/api/remote" -> handleRemoteCommand(headers, input, output)
+                    else -> sendJsonResponse(output, 404, errorJson("Not found"))
                 }
             }
         } catch (e: Exception) {
@@ -161,11 +235,348 @@ class LocalWebDashboardServer(
         }
     }
 
+    private fun handleAuth(
+        socket: Socket,
+        requiredPin: String?,
+        headers: Map<String, String>,
+        input: InputStream,
+        output: OutputStream
+    ) {
+        val body = readBodyString(headers, input) ?: run {
+            sendJsonResponse(output, 413, errorJson("Payload too large"))
+            return
+        }
+        if (requiredPin == null) {
+            sendJsonResponse(output, 200, JSONObject().put("status", "ok").put("pinRequired", false).toString())
+            return
+        }
+        val clientIp = socket.inetAddress?.hostAddress ?: "unknown"
+        val now = System.currentTimeMillis()
+        val state = pinAttempts[clientIp]
+        if (state != null && state.lockedUntilMs > now) {
+            val retryAfterSec = ((state.lockedUntilMs - now + 999L) / 1000L).coerceAtLeast(1L)
+            sendJsonResponse(
+                output,
+                429,
+                JSONObject()
+                    .put("error", "Too many failed attempts")
+                    .put("retryAfterSec", retryAfterSec)
+                    .put("pinRequired", true)
+                    .toString()
+            )
+            return
+        }
+        val provided = parsePayloadValue(body, "pin").trim()
+        if (pinMatches(requiredPin, provided)) {
+            pinAttempts.remove(clientIp)
+            sendJsonWithCookie(output, 200, JSONObject().put("status", "ok").put("pinRequired", true).toString(), provided)
+        } else {
+            val prevFailures = if (state != null && state.lockedUntilMs <= now && state.failures >= MAX_PIN_ATTEMPTS) 0 else (state?.failures ?: 0)
+            val nextFailures = prevFailures + 1
+            if (nextFailures >= MAX_PIN_ATTEMPTS) {
+                pinAttempts[clientIp] = PinAttemptState(nextFailures, now + PIN_LOCKOUT_MS)
+                sendJsonResponse(
+                    output,
+                    429,
+                    JSONObject()
+                        .put("error", "Too many failed attempts")
+                        .put("retryAfterSec", PIN_LOCKOUT_MS / 1000L)
+                        .put("pinRequired", true)
+                        .toString()
+                )
+            } else {
+                pinAttempts[clientIp] = PinAttemptState(nextFailures, 0L)
+                sendJsonResponse(
+                    output,
+                    401,
+                    JSONObject()
+                        .put("error", "Invalid PIN")
+                        .put("attemptsLeft", MAX_PIN_ATTEMPTS - nextFailures)
+                        .put("pinRequired", true)
+                        .toString()
+                )
+            }
+        }
+    }
+
+    private fun handleListFiles(output: OutputStream) {
+        val arr = JSONArray()
+        hubItemsProvider().forEach { item ->
+            val isLocal = !item.pathOrUrl.startsWith("http://") && !item.pathOrUrl.startsWith("https://")
+            val localFile = if (isLocal) File(item.pathOrUrl) else null
+            val exists = localFile != null && localFile.exists() && localFile.isFile
+            val size = if (item.fileSize > 0) item.fileSize else (localFile?.length() ?: 0L)
+            arr.put(
+                JSONObject()
+                    .put("id", item.id)
+                    .put("title", item.title)
+                    .put("type", item.type)
+                    .put("size", size)
+                    .put("source", item.receivedSource)
+                    .put("status", item.status)
+                    .put("downloadable", exists)
+                    .put("timestamp", item.timestamp)
+            )
+        }
+        sendJsonResponse(output, 200, JSONObject().put("status", "success").put("files", arr).toString())
+    }
+
+    private fun handleListClipboard(output: OutputStream) {
+        val arr = JSONArray()
+        clipboardProvider().take(30).forEach { clip ->
+            arr.put(
+                JSONObject()
+                    .put("id", clip.id)
+                    .put("content", clip.content)
+                    .put("senderName", clip.senderName)
+                    .put("timestamp", clip.timestamp)
+            )
+        }
+        sendJsonResponse(output, 200, JSONObject().put("status", "success").put("items", arr).toString())
+    }
+
+    private fun handleUrlSubmit(headers: Map<String, String>, input: InputStream, output: OutputStream) {
+        val body = readBodyString(headers, input) ?: run {
+            sendJsonResponse(output, 413, errorJson("Payload too large"))
+            return
+        }
+        val url = parsePayloadValue(body, "url").trim()
+        if (url.isNotEmpty() && (url.startsWith("http://") || url.startsWith("https://"))) {
+            onUrlReceived(url)
+            sendJsonResponse(output, 200, JSONObject().put("status", "success").put("url", url).toString())
+        } else {
+            sendJsonResponse(output, 400, errorJson("Invalid or empty URL"))
+        }
+    }
+
+    private fun handleClipboardSubmit(headers: Map<String, String>, input: InputStream, output: OutputStream) {
+        val body = readBodyString(headers, input) ?: run {
+            sendJsonResponse(output, 413, errorJson("Payload too large"))
+            return
+        }
+        val text = parsePayloadValue(body, "text")
+        if (text.isNotEmpty()) {
+            onClipboardReceived(text)
+            sendJsonResponse(output, 200, JSONObject().put("status", "success").put("text", text).toString())
+        } else {
+            sendJsonResponse(output, 400, errorJson("Empty text"))
+        }
+    }
+
+    private fun handleFileDelete(headers: Map<String, String>, input: InputStream, output: OutputStream) {
+        val body = readBodyString(headers, input) ?: run {
+            sendJsonResponse(output, 413, errorJson("Payload too large"))
+            return
+        }
+        val id = runCatching { JSONObject(body).optInt("id", -1) }.getOrDefault(-1)
+        if (id <= 0) {
+            sendJsonResponse(output, 400, errorJson("Invalid file id"))
+            return
+        }
+        if (onDeleteFile(id)) {
+            sendJsonResponse(output, 200, JSONObject().put("status", "deleted").put("id", id).toString())
+        } else {
+            sendJsonResponse(output, 404, errorJson("File not found"))
+        }
+    }
+
+    private fun handleClipboardDelete(headers: Map<String, String>, input: InputStream, output: OutputStream) {
+        val body = readBodyString(headers, input) ?: run {
+            sendJsonResponse(output, 413, errorJson("Payload too large"))
+            return
+        }
+        val obj = runCatching { JSONObject(body) }.getOrNull() ?: run {
+            sendJsonResponse(output, 400, errorJson("Invalid JSON"))
+            return
+        }
+        if (obj.optBoolean("all", false)) {
+            onClearClipboard()
+            sendJsonResponse(output, 200, JSONObject().put("status", "cleared").toString())
+        } else {
+            val id = obj.optInt("id", -1)
+            if (id <= 0) {
+                sendJsonResponse(output, 400, errorJson("Invalid clipboard id"))
+                return
+            }
+            onDeleteClipboard(id)
+            sendJsonResponse(output, 200, JSONObject().put("status", "deleted").put("id", id).toString())
+        }
+    }
+
+    private fun handleRemoteCommand(headers: Map<String, String>, input: InputStream, output: OutputStream) {
+        val body = readBodyString(headers, input) ?: run {
+            sendJsonResponse(output, 413, errorJson("Payload too large"))
+            return
+        }
+        val key = parsePayloadValue(body, "key").uppercase()
+        val allowedKeys = setOf("UP", "DOWN", "LEFT", "RIGHT", "ENTER", "BACK", "HOME", "MUTE", "VOL_UP", "VOL_DOWN", "MENU")
+        if (key in allowedKeys) {
+            onRemoteKey(key)
+            sendJsonResponse(output, 200, JSONObject().put("status", "success").put("key", key).toString())
+        } else {
+            sendJsonResponse(output, 400, errorJson("Invalid remote key"))
+        }
+    }
+
+    private fun handleFileDownload(headers: Map<String, String>, params: Map<String, String>, output: OutputStream) {
+        val id = params["id"]?.toIntOrNull() ?: run {
+            sendJsonResponse(output, 400, errorJson("Missing file id"))
+            return
+        }
+        val canonical = resolveDownloadableFile(id) ?: run {
+            sendJsonResponse(output, 404, errorJson("File not found"))
+            return
+        }
+
+        val totalLength = canonical.length()
+        val mimeType = guessMimeType(canonical.name)
+        val safeDownloadName = canonical.name.replace(Regex("[\"\\r\\n]"), "_")
+        val encodedName = runCatching { URLEncoder.encode(safeDownloadName, "UTF-8").replace("+", "%20") }.getOrDefault(safeDownloadName)
+        val dispositionType = if (params["inline"] == "1") "inline" else "attachment"
+        val rangeHeader = headers["range"]
+
+        if (!rangeHeader.isNullOrBlank()) {
+            val range = parseByteRange(rangeHeader, totalLength)
+            if (range == null) {
+                val errHeader = "HTTP/1.1 416 Range Not Satisfiable\r\n" +
+                    "Content-Range: bytes */$totalLength\r\n" +
+                    "Content-Length: 0\r\n" +
+                    "Access-Control-Allow-Origin: *\r\n" +
+                    "Connection: close\r\n\r\n"
+                output.write(errHeader.toByteArray(Charsets.UTF_8))
+                output.flush()
+                return
+            }
+            val partLen = (range.last - range.first) + 1L
+            val header = StringBuilder()
+                .append("HTTP/1.1 206 Partial Content\r\n")
+                .append("Content-Type: $mimeType\r\n")
+                .append("Accept-Ranges: bytes\r\n")
+                .append("Content-Range: bytes ${range.first}-${range.last}/$totalLength\r\n")
+                .append("Content-Length: $partLen\r\n")
+                .append("Content-Disposition: $dispositionType; filename=\"$safeDownloadName\"; filename*=UTF-8''$encodedName\r\n")
+                .append("Access-Control-Allow-Origin: *\r\n")
+                .append("Connection: close\r\n\r\n")
+            output.write(header.toString().toByteArray(Charsets.UTF_8))
+            RandomAccessFile(canonical, "r").use { raf ->
+                raf.seek(range.first)
+                val buffer = ByteArray(32768)
+                var remaining = partLen
+                while (remaining > 0L) {
+                    val toRead = minOf(buffer.size.toLong(), remaining).toInt()
+                    val read = raf.read(buffer, 0, toRead)
+                    if (read == -1) break
+                    output.write(buffer, 0, read)
+                    remaining -= read
+                }
+            }
+            output.flush()
+            return
+        }
+
+        val header = StringBuilder()
+            .append("HTTP/1.1 200 OK\r\n")
+            .append("Content-Type: $mimeType\r\n")
+            .append("Accept-Ranges: bytes\r\n")
+            .append("Content-Length: $totalLength\r\n")
+            .append("Content-Disposition: $dispositionType; filename=\"$safeDownloadName\"; filename*=UTF-8''$encodedName\r\n")
+            .append("Access-Control-Allow-Origin: *\r\n")
+            .append("Connection: close\r\n\r\n")
+        output.write(header.toString().toByteArray(Charsets.UTF_8))
+
+        FileInputStream(canonical).use { fis ->
+            val buffer = ByteArray(32768)
+            var read: Int
+            while (fis.read(buffer).also { read = it } != -1) {
+                output.write(buffer, 0, read)
+            }
+        }
+        output.flush()
+    }
+
+    private fun handleBatchZipDownload(ids: List<Int>, output: OutputStream) {
+        if (ids.isEmpty()) {
+            sendJsonResponse(output, 400, errorJson("No file ids provided"))
+            return
+        }
+        val files = ids.distinct().mapNotNull { resolveDownloadableFile(it) }
+        if (files.isEmpty()) {
+            sendJsonResponse(output, 404, errorJson("No valid local files found"))
+            return
+        }
+
+        val tempZip = File.createTempFile("hubit_batch_", ".zip", context.cacheDir)
+        try {
+            val usedNames = mutableSetOf<String>()
+            ZipOutputStream(FileOutputStream(tempZip)).use { zos ->
+                val buffer = ByteArray(32768)
+                files.forEach { file ->
+                    val entryName = uniqueZipEntryName(file.name, usedNames)
+                    usedNames.add(entryName)
+                    zos.putNextEntry(ZipEntry(entryName))
+                    FileInputStream(file).use { fis ->
+                        var read: Int
+                        while (fis.read(buffer).also { read = it } != -1) {
+                            zos.write(buffer, 0, read)
+                        }
+                    }
+                    zos.closeEntry()
+                }
+            }
+
+            val header = StringBuilder()
+                .append("HTTP/1.1 200 OK\r\n")
+                .append("Content-Type: application/zip\r\n")
+                .append("Content-Length: ${tempZip.length()}\r\n")
+                .append("Content-Disposition: attachment; filename=\"hubit-files.zip\"\r\n")
+                .append("Access-Control-Allow-Origin: *\r\n")
+                .append("Connection: close\r\n\r\n")
+            output.write(header.toString().toByteArray(Charsets.UTF_8))
+            FileInputStream(tempZip).use { fis ->
+                val buffer = ByteArray(32768)
+                var read: Int
+                while (fis.read(buffer).also { read = it } != -1) {
+                    output.write(buffer, 0, read)
+                }
+            }
+            output.flush()
+        } finally {
+            runCatching { tempZip.delete() }
+        }
+    }
+
+    private fun uniqueZipEntryName(original: String, usedNames: Set<String>): String {
+        val clean = original.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank { "file" }
+        if (clean !in usedNames) return clean
+        val dot = clean.lastIndexOf('.')
+        val stem = if (dot > 0) clean.substring(0, dot) else clean
+        val ext = if (dot > 0) clean.substring(dot) else ""
+        var index = 2
+        while (true) {
+            val candidate = "$stem ($index)$ext"
+            if (candidate !in usedNames) return candidate
+            index++
+        }
+    }
+
+    private fun resolveDownloadableFile(id: Int): File? {
+        val item = hubItemsProvider().firstOrNull { it.id == id } ?: return null
+        if (item.pathOrUrl.startsWith("http://") || item.pathOrUrl.startsWith("https://")) return null
+        val file = File(item.pathOrUrl)
+        if (!file.exists() || !file.isFile) return null
+        val canonical = runCatching { file.canonicalFile }.getOrNull() ?: return null
+        return canonical.takeIf { it.canRead() }
+    }
+
+    private fun parseIdsParam(raw: String?): List<Int> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return raw.split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it > 0 }
+    }
+
     private fun readHeaderBytes(input: InputStream): ByteArray? {
         val baos = ByteArrayOutputStream()
         var matchCount = 0
-        val maxHeaderSize = 65536 // 64 KB safety limit
-        while (baos.size() < maxHeaderSize) {
+        while (baos.size() < MAX_HEADER_BYTES) {
             val b = input.read()
             if (b == -1) {
                 if (baos.size() == 0) return null
@@ -186,23 +597,23 @@ class LocalWebDashboardServer(
 
     private fun handleUpload(headers: Map<String, String>, input: InputStream, output: OutputStream) {
         try {
-            val targetDir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "Hubit")
-            if (!targetDir.exists()) targetDir.mkdirs()
-
             val filenameHeader = headers["x-file-name"]
-            val fileName = if (!filenameHeader.isNullOrEmpty()) {
-                try {
-                    URLDecoder.decode(filenameHeader, "UTF-8")
-                } catch (e: Exception) {
-                    filenameHeader
-                }
+            val rawName = if (!filenameHeader.isNullOrEmpty()) {
+                runCatching { URLDecoder.decode(filenameHeader, "UTF-8") }.getOrDefault(filenameHeader)
             } else {
                 "Hubit_Received_${System.currentTimeMillis()}.bin"
             }
 
-            // Sanitize file name
-            val safeFileName = fileName.replace(Regex("[\\\\/:*?\"<>|]"), "_")
-            val outputFile = File(targetDir, safeFileName)
+            val baseOnly = rawName.substringAfterLast('/').substringAfterLast('\\')
+            val safeFileName = baseOnly.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifBlank {
+                "Hubit_Received_${System.currentTimeMillis()}.bin"
+            }
+
+            val baseDir = downloadDirProvider()
+            val targetDir = if (autoCategorizeProvider()) resolveCategoryDir(baseDir, safeFileName) else baseDir
+            if (!targetDir.exists()) targetDir.mkdirs()
+
+            val outputFile = uniqueFile(targetDir, safeFileName)
             val contentLength = headers["content-length"]?.toLongOrNull() ?: -1L
             var bytesReadTotal = 0L
 
@@ -228,17 +639,43 @@ class LocalWebDashboardServer(
                 fos.flush()
             }
 
-            onFileReceived(safeFileName, outputFile.absolutePath, bytesReadTotal)
-            sendJsonResponse(output, 200, """{"status":"success","message":"File uploaded successfully","file":"$safeFileName"}""")
+            onFileReceived(outputFile.name, outputFile.absolutePath, bytesReadTotal)
+            val json = JSONObject()
+                .put("status", "success")
+                .put("message", "File uploaded successfully")
+                .put("file", outputFile.name)
+                .put("size", bytesReadTotal)
+            sendJsonResponse(output, 200, json.toString())
         } catch (e: Exception) {
             Log.e("HubitServer", "Upload error", e)
-            sendJsonResponse(output, 500, """{"status":"error","message":"${e.localizedMessage}"}""")
+            sendJsonResponse(output, 500, errorJson(e.localizedMessage ?: "Upload failed"))
         }
     }
 
-    private fun readBodyString(headers: Map<String, String>, input: InputStream): String {
+    private fun resolveCategoryDir(baseDir: File, fileName: String): File {
+        val ext = fileName.substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            "apk" -> File(baseDir, "APK")
+            "mp4", "mkv", "avi", "mov", "webm", "ts" -> File(baseDir, "Video")
+            "mp3", "m4a", "flac", "wav", "aac", "ogg" -> File(baseDir, "Music")
+            "jpg", "jpeg", "png", "webp", "gif" -> File(baseDir, "Images")
+            else -> baseDir
+        }
+    }
+
+    private fun uniqueFile(dir: File, fileName: String): File {
+        val candidate = File(dir, fileName)
+        if (!candidate.exists()) return candidate
+        val dot = fileName.lastIndexOf('.')
+        val stem = if (dot > 0) fileName.substring(0, dot) else fileName
+        val ext = if (dot > 0) fileName.substring(dot) else ""
+        return File(dir, "${stem}_${System.currentTimeMillis()}$ext")
+    }
+
+    private fun readBodyString(headers: Map<String, String>, input: InputStream): String? {
         val contentLength = headers["content-length"]?.toIntOrNull() ?: 0
         if (contentLength <= 0) return ""
+        if (contentLength > MAX_BODY_BYTES) return null
         val bytes = ByteArray(contentLength)
         var totalRead = 0
         while (totalRead < contentLength) {
@@ -251,33 +688,68 @@ class LocalWebDashboardServer(
 
     private fun parsePayloadValue(body: String, key: String): String {
         val trimmed = body.trim()
-        // Check JSON format: {"key": "value"}
-        val jsonPattern = Regex("\"$key\"\\s*:\\s*\"([^\"]*)\"")
-        val match = jsonPattern.find(trimmed)
-        if (match != null) {
-            return match.groupValues[1]
+        if (trimmed.isEmpty()) return ""
+        if (trimmed.startsWith("{")) {
+            return runCatching {
+                val obj = JSONObject(trimmed)
+                if (obj.has(key) && !obj.isNull(key)) obj.get(key).toString() else ""
+            }.getOrDefault("")
         }
-        // Check URL-encoded format: key=value
         if (trimmed.contains("$key=")) {
-            val parts = trimmed.split("&")
-            for (p in parts) {
-                if (p.startsWith("$key=")) {
-                    return try {
-                        URLDecoder.decode(p.substring(key.length + 1), "UTF-8")
-                    } catch (e: Exception) {
-                        p.substring(key.length + 1)
-                    }
-                }
+            return parseQueryParams(trimmed)[key] ?: ""
+        }
+        return ""
+    }
+
+    private fun parseQueryParams(query: String): Map<String, String> {
+        val map = mutableMapOf<String, String>()
+        if (query.isBlank()) return map
+        query.split("&").forEach { part ->
+            val idx = part.indexOf('=')
+            if (idx > 0) {
+                val k = runCatching { URLDecoder.decode(part.substring(0, idx), "UTF-8") }.getOrDefault(part.substring(0, idx))
+                val v = runCatching { URLDecoder.decode(part.substring(idx + 1), "UTF-8") }.getOrDefault(part.substring(idx + 1))
+                map[k] = v
             }
         }
-        return if (!trimmed.startsWith("{") && !trimmed.contains("=")) trimmed else ""
+        return map
+    }
+
+    private fun guessMimeType(fileName: String): String {
+        return when (fileName.substringAfterLast('.', "").lowercase()) {
+            "apk" -> "application/vnd.android.package-archive"
+            "mp4" -> "video/mp4"
+            "mkv" -> "video/x-matroska"
+            "avi" -> "video/x-msvideo"
+            "mov" -> "video/quicktime"
+            "webm" -> "video/webm"
+            "mp3" -> "audio/mpeg"
+            "m4a" -> "audio/mp4"
+            "flac" -> "audio/flac"
+            "wav" -> "audio/wav"
+            "aac" -> "audio/aac"
+            "ogg" -> "audio/ogg"
+            "jpg", "jpeg" -> "image/jpeg"
+            "png" -> "image/png"
+            "webp" -> "image/webp"
+            "gif" -> "image/gif"
+            "pdf" -> "application/pdf"
+            "txt", "log" -> "text/plain; charset=utf-8"
+            else -> "application/octet-stream"
+        }
+    }
+
+    private fun errorJson(message: String): String {
+        return JSONObject().put("status", "error").put("message", message).toString()
     }
 
     private fun sendHeaders(output: OutputStream, status: Int, contentType: String, contentLength: Long) {
         val statusText = when (status) {
             200 -> "OK"
             400 -> "Bad Request"
+            403 -> "Forbidden"
             404 -> "Not Found"
+            413 -> "Payload Too Large"
             500 -> "Internal Server Error"
             else -> "OK"
         }
@@ -288,8 +760,7 @@ class LocalWebDashboardServer(
             .append("Access-Control-Allow-Origin: *\r\n")
             .append("Access-Control-Allow-Headers: *\r\n")
             .append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n")
-            .append("Connection: close\r\n")
-            .append("\r\n")
+            .append("Connection: close\r\n\r\n")
         output.write(response.toString().toByteArray(Charsets.UTF_8))
     }
 
@@ -300,273 +771,56 @@ class LocalWebDashboardServer(
         output.flush()
     }
 
-    private fun getFaviconSvg(): String {
-        return """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#080E1E"/>
-      <stop offset="50%" stop-color="#0F172A"/>
-      <stop offset="100%" stop-color="#0284C7"/>
-    </linearGradient>
-    <linearGradient id="glow" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#00E5FF"/>
-      <stop offset="100%" stop-color="#6366F1"/>
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
-  <circle cx="32" cy="32" r="24" fill="none" stroke="url(#glow)" stroke-width="3" stroke-dasharray="80 30"/>
-  <circle cx="32" cy="32" r="15" fill="#00E5FF" fill-opacity="0.2"/>
-  <text x="32" y="41" font-family="-apple-system, system-ui, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="24" font-weight="900" fill="#00E5FF" text-anchor="middle" letter-spacing="-1">H!</text>
-</svg>"""
+    private fun pinMatches(expected: String, provided: String): Boolean {
+        return java.security.MessageDigest.isEqual(
+            expected.toByteArray(Charsets.UTF_8),
+            provided.toByteArray(Charsets.UTF_8)
+        )
     }
 
-    private fun getWebDashboardHtml(): String {
-        return """<!DOCTYPE html>
-<html lang="vi">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <meta name="theme-color" content="#0b0f19">
-    <title>Hubit! – TV Web Dashboard & Remote</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-    <link rel="alternate icon" href="/favicon.ico">
-    <link rel="apple-touch-icon" href="/favicon.svg">
-    <style>
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
-        body { background: #0b0f19; color: #f8fafc; padding: 16px; min-height: 100vh; max-width: 540px; margin: 0 auto; }
-        .header { text-align: center; margin-bottom: 20px; padding-top: 10px; }
-        .logo-badge { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%; background: linear-gradient(135deg, #00e5ff, #0284c7, #6366f1); margin-bottom: 8px; box-shadow: 0 0 20px rgba(0, 229, 255, 0.4); font-size: 26px; font-weight: 900; color: #000; }
-        .header h1 { font-size: 26px; color: #00e5ff; font-weight: 800; letter-spacing: -0.5px; }
-        .header p { color: #94a3b8; font-size: 13px; margin-top: 4px; }
-        .card { background: #151d2a; border: 1px solid #1e293b; border-radius: 16px; padding: 18px; margin-bottom: 16px; box-shadow: 0 10px 25px rgba(0,0,0,0.3); }
-        .card-title { font-size: 15px; font-weight: 700; color: #00e5ff; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
-        .drop-zone { border: 2px dashed #00e5ff; border-radius: 12px; padding: 24px 16px; text-align: center; background: rgba(0, 229, 255, 0.03); cursor: pointer; transition: 0.2s; }
-        .drop-zone:hover, .drop-zone.active { background: rgba(0, 229, 255, 0.1); border-color: #38bdf8; }
-        .drop-icon { font-size: 36px; margin-bottom: 6px; }
-        .drop-text { color: #cbd5e1; font-size: 14px; font-weight: 600; }
-        .drop-subtext { color: #64748b; font-size: 11px; margin-top: 4px; }
-        input[type="file"] { display: none; }
-        .input-group { display: flex; gap: 8px; margin-top: 8px; }
-        input[type="text"] { flex: 1; background: #0b0f19; border: 1px solid #334155; border-radius: 10px; padding: 12px 14px; color: #fff; font-size: 14px; outline: none; transition: 0.2s; }
-        input[type="text"]:focus { border-color: #00e5ff; box-shadow: 0 0 10px rgba(0, 229, 255, 0.2); }
-        button { background: linear-gradient(135deg, #00e5ff, #0284c7); color: #000; border: none; border-radius: 10px; padding: 12px 18px; font-weight: 700; cursor: pointer; transition: 0.15s; font-size: 14px; }
-        button:active { transform: scale(0.96); }
-        .remote-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; max-width: 320px; margin: 0 auto; }
-        .btn-remote { background: #1e293b; color: #f8fafc; border: 1px solid #334155; height: 50px; border-radius: 12px; font-size: 16px; font-weight: bold; display: flex; align-items: center; justify-content: center; user-select: none; }
-        .btn-remote:active { background: #00e5ff; color: #000; transform: scale(0.95); }
-        .btn-remote.btn-ok { background: #00e5ff; color: #000; font-weight: 900; }
-        .btn-remote.btn-special { background: #0f172a; border-color: #475569; font-size: 13px; }
-        .status-toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #10b981; color: #fff; padding: 10px 20px; border-radius: 20px; font-weight: 600; font-size: 13px; display: none; box-shadow: 0 4px 15px rgba(0,0,0,0.5); z-index: 100; text-align: center; max-width: 90%; }
-        .progress-bar-container { display: none; margin-top: 12px; background: #1e293b; border-radius: 8px; overflow: hidden; height: 8px; }
-        .progress-bar-fill { background: linear-gradient(90deg, #00e5ff, #10b981); height: 100%; width: 0%; transition: width 0.2s; }
-        .presets-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-        .chip { background: #1e293b; border: 1px solid #334155; color: #94a3b8; font-size: 11px; font-weight: 600; padding: 5px 10px; border-radius: 12px; cursor: pointer; }
-        .chip:hover { color: #00e5ff; border-color: #00e5ff; }
-    </style>
-</head>
-<body>
-    <div class="header">
-        <div class="logo-badge">H!</div>
-        <h1>Hubit! TV Bridge</h1>
-        <p>Tải file APK, Phim 4K, Nhạc &amp; Điều khiển Android TV</p>
-    </div>
+    private fun extractCookiePin(cookieHeader: String?): String? {
+        if (cookieHeader.isNullOrBlank()) return null
+        return cookieHeader.split(";")
+            .map { it.trim() }
+            .firstOrNull { it.startsWith("hubit_pin=") }
+            ?.substringAfter("hubit_pin=")
+            ?.trim()
+    }
 
-    <!-- Drop Zone File Upload -->
-    <div class="card">
-        <div class="card-title">📁 Kéo thả &amp; Gửi file lên TV</div>
-        <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
-            <div class="drop-icon">📤</div>
-            <div class="drop-text">Chạm để chọn file hoặc kéo thả vào đây</div>
-            <div class="drop-subtext">Hỗ trợ file APK, Video MP4/MKV, Nhạc, nhận trực tiếp tức thì</div>
-        </div>
-        <input type="file" id="fileInput" onchange="uploadSelectedFile(this.files[0])">
-        <div class="progress-bar-container" id="uploadProgressContainer">
-            <div class="progress-bar-fill" id="uploadProgressBar"></div>
-        </div>
-    </div>
+    private fun isAuthorized(requiredPin: String, headers: Map<String, String>, queryParams: Map<String, String>): Boolean {
+        val candidate = headers["x-hubit-pin"]
+            ?: queryParams["pin"]
+            ?: extractCookiePin(headers["cookie"])
+            ?: return false
+        return pinMatches(requiredPin, candidate.trim())
+    }
 
-    <!-- Link Downloader -->
-    <div class="card">
-        <div class="card-title">🚀 Gửi Link cho TV tự tải về</div>
-        <div class="input-group">
-            <input type="text" id="urlInput" placeholder="Dán link http(s):// file hoặc mp4, apk...">
-            <button onclick="sendUrl()">Tải về</button>
-        </div>
-        <div class="presets-row">
-            <span class="chip" onclick="setPreset('https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4')">🎬 Sample Video</span>
-            <span class="chip" onclick="setPreset('https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8')">📺 IPTV Playlist</span>
-        </div>
-    </div>
-
-    <!-- Universal Clipboard -->
-    <div class="card">
-        <div class="card-title">📋 Gửi văn bản vào Bộ nhớ tạm TV</div>
-        <div class="input-group">
-            <input type="text" id="clipboardInput" placeholder="Nhập mật khẩu Wi-Fi, link, văn bản...">
-            <button onclick="sendClipboard()">Gửi ngay</button>
-        </div>
-    </div>
-
-    <!-- Remote Control -->
-    <div class="card">
-        <div class="card-title">🎮 Remote điều khiển TV từ xa</div>
-        <div class="remote-grid">
-            <div></div>
-            <button class="btn-remote" onclick="sendRemote('UP')">▲</button>
-            <div></div>
-
-            <button class="btn-remote" onclick="sendRemote('LEFT')">◀</button>
-            <button class="btn-remote btn-ok" onclick="sendRemote('ENTER')">OK</button>
-            <button class="btn-remote" onclick="sendRemote('RIGHT')">▶</button>
-
-            <div></div>
-            <button class="btn-remote" onclick="sendRemote('DOWN')">▼</button>
-            <div></div>
-
-            <button class="btn-remote btn-special" onclick="sendRemote('BACK')">↩ Back</button>
-            <button class="btn-remote btn-special" onclick="sendRemote('HOME')">🏠 Home</button>
-            <button class="btn-remote btn-special" onclick="sendRemote('MUTE')">🔇 Mute</button>
-
-            <button class="btn-remote btn-special" onclick="sendRemote('VOL_DOWN')">🔉 Vol-</button>
-            <button class="btn-remote btn-special" onclick="sendRemote('MENU')">☰ Menu</button>
-            <button class="btn-remote btn-special" onclick="sendRemote('VOL_UP')">🔊 Vol+</button>
-        </div>
-    </div>
-
-    <div class="status-toast" id="toast"></div>
-
-    <script>
-        function vibratePhone() {
-            if (window.navigator && window.navigator.vibrate) {
-                window.navigator.vibrate(20);
-            }
+    private fun sendHtmlHeadersWithOptionalCookie(output: OutputStream, contentLength: Long, setCookiePin: String?) {
+        val sb = StringBuilder()
+            .append("HTTP/1.1 200 OK\r\n")
+            .append("Content-Type: text/html; charset=utf-8\r\n")
+            .append("Content-Length: $contentLength\r\n")
+            .append("Access-Control-Allow-Origin: *\r\n")
+            .append("Cache-Control: no-store\r\n")
+        if (!setCookiePin.isNullOrBlank()) {
+            sb.append("Set-Cookie: hubit_pin=$setCookiePin; Path=/; SameSite=Strict\r\n")
         }
+        sb.append("Connection: close\r\n\r\n")
+        output.write(sb.toString().toByteArray(Charsets.UTF_8))
+    }
 
-        function showToast(msg, isError = false) {
-            const t = document.getElementById('toast');
-            t.innerText = msg;
-            t.style.background = isError ? '#f43f5e' : '#10b981';
-            t.style.display = 'block';
-            setTimeout(() => { t.style.display = 'none'; }, 3000);
-        }
-
-        function setPreset(url) {
-            vibratePhone();
-            document.getElementById('urlInput').value = url;
-            showToast('Đã chọn link mẫu');
-        }
-
-        function uploadSelectedFile(file) {
-            if (!file) return;
-            vibratePhone();
-            const progressContainer = document.getElementById('uploadProgressContainer');
-            const progressBar = document.getElementById('uploadProgressBar');
-            progressContainer.style.display = 'block';
-            progressBar.style.width = '0%';
-            showToast('Đang gửi: ' + file.name);
-
-            const xhr = new XMLHttpRequest();
-            xhr.open('POST', '/api/upload', true);
-            xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
-            xhr.setRequestHeader('Content-Type', 'application/octet-stream');
-
-            xhr.upload.onprogress = function(e) {
-                if (e.lengthComputable) {
-                    const percent = Math.round((e.loaded / e.total) * 100);
-                    progressBar.style.width = percent + '%';
-                }
-            };
-
-            xhr.onload = function() {
-                progressContainer.style.display = 'none';
-                if (xhr.status === 200) {
-                    vibratePhone();
-                    showToast('✅ Đã gửi xong lên TV: ' + file.name);
-                } else {
-                    showToast('❌ Lỗi gửi file', true);
-                }
-                document.getElementById('fileInput').value = '';
-            };
-
-            xhr.onerror = function() {
-                progressContainer.style.display = 'none';
-                showToast('❌ Mất kết nối tới TV', true);
-                document.getElementById('fileInput').value = '';
-            };
-
-            xhr.send(file);
-        }
-
-        function sendUrl() {
-            vibratePhone();
-            const input = document.getElementById('urlInput');
-            const val = input.value.trim();
-            if (!val) return;
-            showToast('Đang gửi link tải tới TV...');
-            fetch('/api/url', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ url: val })
-            })
-            .then(res => res.json())
-            .then(data => {
-                showToast('✅ TV đã nhận lệnh tải!');
-                input.value = '';
-            })
-            .catch(() => showToast('❌ Gửi link thất bại', true));
-        }
-
-        function sendClipboard() {
-            vibratePhone();
-            const input = document.getElementById('clipboardInput');
-            const val = input.value.trim();
-            if (!val) return;
-            showToast('Đang đồng bộ Clipboard...');
-            fetch('/api/clipboard', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ text: val })
-            })
-            .then(res => res.json())
-            .then(data => {
-                showToast('📋 Đã dán vào TV!');
-                input.value = '';
-            })
-            .catch(() => showToast('❌ Gửi Clipboard thất bại', true));
-        }
-
-        function sendRemote(key) {
-            vibratePhone();
-            fetch('/api/remote', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ key: key })
-            }).catch(() => {});
-        }
-
-        // Drag and drop handlers
-        const dropZone = document.getElementById('dropZone');
-        ['dragenter', 'dragover'].forEach(name => {
-            dropZone.addEventListener(name, (e) => {
-                e.preventDefault();
-                dropZone.classList.add('active');
-            }, false);
-        });
-        ['dragleave', 'drop'].forEach(name => {
-            dropZone.addEventListener(name, (e) => {
-                e.preventDefault();
-                dropZone.classList.remove('active');
-            }, false);
-        });
-        dropZone.addEventListener('drop', (e) => {
-            const dt = e.dataTransfer;
-            const files = dt.files;
-            if (files.length > 0) {
-                uploadSelectedFile(files[0]);
-            }
-        });
-    </script>
-</body>
-</html>"""
+    private fun sendJsonWithCookie(output: OutputStream, statusCode: Int, jsonBody: String, cookiePin: String) {
+        val bytes = jsonBody.toByteArray(Charsets.UTF_8)
+        val statusText = if (statusCode == 200) "OK" else "Error"
+        val header = StringBuilder()
+            .append("HTTP/1.1 $statusCode $statusText\r\n")
+            .append("Content-Type: application/json; charset=utf-8\r\n")
+            .append("Content-Length: ${bytes.size}\r\n")
+            .append("Access-Control-Allow-Origin: *\r\n")
+            .append("Set-Cookie: hubit_pin=$cookiePin; Path=/; SameSite=Strict\r\n")
+            .append("Connection: close\r\n\r\n")
+        output.write(header.toString().toByteArray(Charsets.UTF_8))
+        output.write(bytes)
+        output.flush()
     }
 }
