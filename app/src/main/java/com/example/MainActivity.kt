@@ -1,5 +1,8 @@
 package com.example
 
+import com.example.update.InAppUpdateController
+import com.example.update.InAppUpdateHost
+
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -107,6 +110,14 @@ import com.example.ui.util.dpadFocusable
 import com.example.ui.viewmodel.HubitViewModel
 
 class MainActivity : ComponentActivity() {
+    private lateinit var inAppUpdateController: InAppUpdateController
+
+    private val inAppUpdateLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        inAppUpdateController.handleActivityResult(result.resultCode)
+    }
+
 
     private val viewModel: HubitViewModel by viewModels()
 
@@ -116,6 +127,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        inAppUpdateController = InAppUpdateController(this).also {
+            it.attach(inAppUpdateLauncher)
+        }
+        inAppUpdateController.checkForUpdates(manual = false, autoLaunchFlow = true)
         enableEdgeToEdge()
 
         val handledShareOnLaunch = if (savedInstanceState == null) {
@@ -125,6 +140,8 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
+            InAppUpdateHost(controller = inAppUpdateController) {
+
             MyApplicationTheme {
                 var showSplash by rememberSaveable { mutableStateOf(!handledShareOnLaunch) }
 
@@ -135,6 +152,8 @@ class MainActivity : ComponentActivity() {
                 } else {
                     HubitAppContent(viewModel)
                 }
+            }
+        
             }
         }
     }
@@ -147,7 +166,23 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::inAppUpdateController.isInitialized) inAppUpdateController.resumeStalledUpdateIfNeeded()
         viewModel.onAppResumed()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (::inAppUpdateController.isInitialized) inAppUpdateController.onStart()
+    }
+
+    override fun onStop() {
+        if (::inAppUpdateController.isInitialized) inAppUpdateController.onStop()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (::inAppUpdateController.isInitialized) inAppUpdateController.onDestroy()
+        super.onDestroy()
     }
 }
 
